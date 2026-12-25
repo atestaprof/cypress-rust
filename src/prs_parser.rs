@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::io::{self, Cursor, Read, Seek};
 
 #[derive(Debug, Clone)]
@@ -66,7 +66,7 @@ pub enum ResolvedRef<'a> {
 #[derive(Debug, Clone)]
 pub struct PrsDocument {
     pub roots: Vec<PrsNode>,
-    pub objects: HashMap<(u8, u32), PrsNode>,
+    pub objects: BTreeMap<(u8, u32), PrsNode>,
     pub source_files: Vec<String>,
 }
 
@@ -212,16 +212,16 @@ fn extract_source_files(roots: &[PrsNode]) -> Vec<String> {
 
 pub struct PrsParser<R> {
     reader: R,
-    classes: HashMap<u16, String>,
-    pub objects: HashMap<(u8, u32), PrsNode>,
+    classes: BTreeMap<u16, String>,
+    pub objects: BTreeMap<(u8, u32), PrsNode>,
 }
 
 impl<R: Read + Seek> PrsParser<R> {
     pub fn new(reader: R) -> Self {
         Self {
             reader,
-            classes: HashMap::new(),
-            objects: HashMap::new(),
+            classes: BTreeMap::new(),
+            objects: BTreeMap::new(),
         }
     }
 

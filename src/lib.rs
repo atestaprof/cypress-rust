@@ -34,14 +34,17 @@ pub use espresso::{
     minimize_minterms, minimize_multi_minterms, minimize_mv, minimize_strings, reduce,
     reduce_mv,
 };
-pub use device::{DeviceConfig, TargetDevice};
-pub use jedec::{parse_pin_map_json, pla_to_jedec, FuseBlock, JedecError, JedecFile};
+pub use device::{DeviceConfig, Gal16V8Mode, PinRole, TargetDevice};
+pub use jedec::{
+    parse_pin_map_json, parse_string_array_json, pla_to_jedec, pla_to_jedec_with_clocks,
+    resolve_pin_placement, FuseBlock, JedecError, JedecFile, PinPlacement,
+};
 pub use pla::{minimize_pla, Pla, PlaError, PlaType};
 pub use pla_to_eqn::pla_to_eqn;
 pub use prs_parser::{PrsDocument, PrsField, PrsNode, PrsParser, ResolvedRef};
 pub use prs_to_pla::{
-    circuit_to_pla, extract_circuit, extract_pin_assignments, prs_bytes_to_pla, prs_to_pla,
-    BoolExpr, PrsCircuit, PrsToPlaError,
+    circuit_to_pla, extract_circuit, extract_pin_assignments, normalize_pin_signal_name,
+    parse_pin_numbers_spec, prs_bytes_to_pla, prs_to_pla, BoolExpr, PrsCircuit, PrsToPlaError,
 };
 
 /// Parse a Berkeley `.pla` text description, run joint multi-output Espresso
@@ -70,6 +73,7 @@ pub fn parse_prs_summary(bytes: &[u8]) -> Result<String, String> {
     let sources_json = json_string_array(&doc.source_files);
     let inputs_json = json_string_array(&circuit.inputs);
     let outputs_json = json_string_array(&circuit.outputs);
+    let clocks_json = json_string_array(&circuit.clocks);
     let eqs_json = circuit
         .equations
         .iter()
@@ -84,7 +88,7 @@ pub fn parse_prs_summary(bytes: &[u8]) -> Result<String, String> {
         .join(",");
 
     Ok(format!(
-        "{{\"entity\":{entity_json},\"object_count\":{},\"source_files\":{sources_json},\"inputs\":{inputs_json},\"outputs\":{outputs_json},\"equations\":[{eqs_json}]}}",
+        "{{\"entity\":{entity_json},\"object_count\":{},\"source_files\":{sources_json},\"inputs\":{inputs_json},\"outputs\":{outputs_json},\"clocks\":{clocks_json},\"equations\":[{eqs_json}]}}",
         doc.objects.len()
     ))
 }
@@ -119,9 +123,109 @@ pub fn pla_to_eqn_wasm(pla_text: &str) -> Result<String, String> {
     pla_to_eqn(pla_text).map_err(|e| e.to_string())
 }
 
+/// Compute and validate a deterministic physical pin assignment for `pla_text`
+/// on `device_name`, returning a JSON description of locked, dedicated, feedback,
+/// and auto-assigned pins (or a structured error string).
+///
+/// Exported to WebAssembly via `wasm-bindgen` when compiled with `--features wasm`.
+#[cfg_attr(feature = "wasm", wasm_bindgen)]
+pub fn plan_pins_wasm(
+    pla_text: &str,
+    device_name: &str,
+    pin_map_json: &str,
+    clocks_json: &str,
+) -> Result<String, String> {
+    let pla = Pla::parse(pla_text).map_err(|e| e.to_string())?;
+    let config = DeviceConfig::from_name(device_name).map_err(|e| e.to_string())?;
+    let pin_mapping = parse_pin_map_json(pin_map_json).map_err(|e| e.to_string())?;
+    let clocks = parse_string_array_json(clocks_json).map_err(|e| e.to_string())?;
+    let placement =
+        resolve_pin_placement(&pla, &config, pin_mapping.as_ref(), &clocks).map_err(|e| e.to_string())?;
+
+    let mode_str = match config.target {
+        TargetDevice::Gal16V8 => placement.gal16v8_mode.as_str(),
+        _ if placement.is_sequential => "Registered",
+        _ => "Combinational",
+    };
+
+    let clock_json = match &placement.clock_signal {
+        Some((sig, pin)) => format!(
+            "{{\"signal\":{},\"pin\":{},\"locked\":{}}}",
+            json_string(sig),
+            pin,
+            placement.locked_signals.contains(sig)
+        ),
+        None => "null".to_string(),
+    };
+
+    let oe_json = match &placement.oe_signal {
+        Some((sig, pin)) => format!(
+            "{{\"signal\":{},\"pin\":{},\"locked\":{}}}",
+            json_string(sig),
+            pin,
+            placement.locked_signals.contains(sig)
+        ),
+        None => "null".to_string(),
+    };
+
+    let inputs_json = (0..pla.nin)
+        .map(|i| {
+            let lbl = pla
+                .input_labels
+                .as_ref()
+                .and_then(|v| v.get(i))
+                .cloned()
+                .unwrap_or_else(|| format!("in{i}"));
+            let norm = normalize_pin_signal_name(&lbl);
+            format!(
+                "{{\"signal\":{},\"pin\":{},\"locked\":{},\"feedback\":{}}}",
+                json_string(&lbl),
+                placement.input_pins[i],
+                placement.locked_signals.contains(&norm),
+                placement.input_is_reg_fb[i]
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+
+    let outputs_json = (0..pla.nout)
+        .map(|o| {
+            let lbl = pla
+                .output_labels
+                .as_ref()
+                .and_then(|v| v.get(o))
+                .cloned()
+                .unwrap_or_else(|| format!("out{o}"));
+            let norm = normalize_pin_signal_name(&lbl);
+            format!(
+                "{{\"signal\":{},\"pin\":{},\"locked\":{},\"registered\":{}}}",
+                json_string(&lbl),
+                placement.output_pins[o],
+                placement.locked_signals.contains(&norm),
+                placement.output_is_registered[o]
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+
+    let pin_map_entries = placement
+        .pin_assignments
+        .iter()
+        .map(|(k, v)| format!("{}:{}", json_string(k), v))
+        .collect::<Vec<_>>()
+        .join(",");
+
+    Ok(format!(
+        "{{\"device\":{},\"mode\":{},\"is_sequential\":{},\"clock\":{clock_json},\"oe\":{oe_json},\"inputs\":[{inputs_json}],\"outputs\":[{outputs_json}],\"pin_map\":{{{pin_map_entries}}}}}",
+        json_string(&config.name),
+        json_string(mode_str),
+        placement.is_sequential
+    ))
+}
+
 /// Convert a (minimized) Berkeley `.pla` text description into a JESD3-C JEDEC
 /// fuse-map string for `device_name` (e.g. `"GAL22V10"`), using an optional JSON
-/// pin-mapping object (e.g. `{"clk": 1, "en": 2, "y": 22}`).
+/// pin-mapping object (e.g. `{"clk": 1, "en": 4, "y": 22}`).
 ///
 /// Exported to WebAssembly via `wasm-bindgen` when compiled with `--features wasm`.
 #[cfg_attr(feature = "wasm", wasm_bindgen)]
@@ -214,6 +318,12 @@ mod tests {
 
         let mapped_jedec = pla_to_jedec_wasm(&minimized, "GAL22V10", r#"{"a": 4, "b": 5, "y": 22}"#)
             .expect("pla_to_jedec_wasm with pin_map_json should succeed");
-        assert!(mapped_jedec.contains("*L0484 1111110101"));
+        // Interleaved C22V10: a -> Pin 4 (col 6, bits 12..14 = 01), b -> Pin 5 (col 8, bits 16..18 = 01)
+        assert!(mapped_jedec.contains("*L0484 111111111111011101"));
+
+        let planned = plan_pins_wasm(&minimized, "GAL22V10", r#"{"a": 4, "b": 5, "y": 22}"#, "[]")
+            .expect("plan_pins_wasm should succeed");
+        assert!(planned.contains("\"signal\":\"a\",\"pin\":4,\"locked\":true"));
+        assert!(planned.contains("\"signal\":\"y\",\"pin\":22,\"locked\":true"));
     }
 }

@@ -1,11 +1,11 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::env;
 use std::fs;
 use std::process;
 
 use espresso_rs::{
-    circuit_to_pla, extract_circuit, minimize_pla, parse_pin_map_json, pla_to_jedec, Pla,
-    PrsDocument, TargetDevice,
+    circuit_to_pla, extract_circuit, minimize_pla, parse_pin_map_json, pla_to_jedec_with_clocks,
+    Pla, PrsDocument, TargetDevice,
 };
 
 fn main() {
@@ -88,22 +88,17 @@ fn main() {
         eprintln!("Error en --pin-map JSON: {e}");
         process::exit(1);
     });
-    let pin_mapping = match cli_pin_mapping {
+    let pin_mapping: Option<BTreeMap<String, usize>> = match cli_pin_mapping {
         Some(map) => Some(map),
-        None if !circuit.pin_assignments.is_empty() => Some(
-            circuit
-                .pin_assignments
-                .iter()
-                .map(|(k, &v)| (k.clone(), v))
-                .collect::<HashMap<String, usize>>(),
-        ),
+        None if !circuit.pin_assignments.is_empty() => Some(circuit.pin_assignments.clone()),
         None => None,
     };
     let config = device.config();
-    let jedec = pla_to_jedec(&pla, &config, pin_mapping).unwrap_or_else(|e| {
-        eprintln!("Error generando JEDEC: {e}");
-        process::exit(1);
-    });
+    let jedec = pla_to_jedec_with_clocks(&pla, &config, pin_mapping.as_ref(), &circuit.clocks)
+        .unwrap_or_else(|e| {
+            eprintln!("Error generando JEDEC: {e}");
+            process::exit(1);
+        });
 
     fs::write(jed_path, jedec.to_jedec_string()).unwrap_or_else(|e| {
         eprintln!("Error escribiendo {jed_path}: {e}");

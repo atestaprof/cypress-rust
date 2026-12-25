@@ -22,9 +22,19 @@ resolve_src() {
   fi
 }
 
+if ! command -v zip >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1; then
+  echo "Error: se requieren 'zip' y 'python3' para construir el paquete portátil." >&2
+  exit 1
+fi
+
 VHDLFE_SRC="$(resolve_src "vhdlfe.exe" "galaxy/warp/bin/vhdlfe.exe")"
 VHDLMSG_SRC="$(resolve_src "vhdl.msg" "galaxy/warp/bin/vhdl.msg")"
-WARPRC_SRC="$(resolve_src "warp.rc" "galaxy/warp/bin/warp.rc")"
+WARPRC_SRC=""
+if [[ -e "${ROOT_DIR}/warp_test/warp.rc" ]]; then
+  WARPRC_SRC="${ROOT_DIR}/warp_test/warp.rc"
+elif [[ -e "${ROOT_DIR}/galaxy/warp/bin/warp.rc" ]]; then
+  WARPRC_SRC="${ROOT_DIR}/galaxy/warp/bin/warp.rc"
+fi
 IEEE_SRC="$(resolve_src "lib/ieee" "galaxy/warp/lib/ieee")"
 COMMON_SRC="$(resolve_src "lib/common" "galaxy/warp/lib/common")"
 EXAMPLE_SRC="${ROOT_DIR}/warp_test/gal_native.vhd"
@@ -41,10 +51,15 @@ mkdir -p "${OUT_DIR}/lib"
 echo "[2/4] Copiando binarios mínimos y bibliotecas (ieee, common)..."
 cp "${VHDLFE_SRC}" "${OUT_DIR}/vhdlfe.exe"
 cp "${VHDLMSG_SRC}" "${OUT_DIR}/vhdl.msg"
-cp "${WARPRC_SRC}" "${OUT_DIR}/warp.rc"
+if [[ -n "${WARPRC_SRC}" ]]; then
+  cp "${WARPRC_SRC}" "${OUT_DIR}/warp.rc"
+else
+  : > "${OUT_DIR}/warp.rc"
+fi
 cp -R "${IEEE_SRC}" "${OUT_DIR}/lib/ieee"
 cp -R "${COMMON_SRC}" "${OUT_DIR}/lib/common"
 cp "${EXAMPLE_SRC}" "${OUT_DIR}/ejemplo_compuerta.vhd"
+chmod -R u+rwX,go+rX "${OUT_DIR}"
 
 # Limpiar .DS_Store si existiera
 find "${OUT_DIR}" -name ".DS_Store" -delete
@@ -53,7 +68,7 @@ echo "[3/4] Generando scripts vhd2prs.bat, vhd2prs.sh y LEEME_ESTUDIANTES.txt...
 
 cat > "${OUT_DIR}/vhd2prs.bat" <<'BAT'
 @echo off
-setlocal enabledelayedexpansion
+setlocal
 
 if "%~1"=="" (
     echo Uso: Arrastra un archivo .vhd sobre vhd2prs.bat o ejecuta:
@@ -93,11 +108,12 @@ exit /b %ERR%
 BAT
 
 # Convertir vhd2prs.bat a CRLF para Windows
-python3 -c '
-p = "'"${OUT_DIR}/vhd2prs.bat"'"
+python3 - "${OUT_DIR}/vhd2prs.bat" <<'PY'
+import sys
+p = sys.argv[1]
 data = open(p, "rb").read().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
 open(p, "wb").write(data)
-'
+PY
 
 cat > "${OUT_DIR}/vhd2prs.sh" <<'SH'
 #!/usr/bin/env bash

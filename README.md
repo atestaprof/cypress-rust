@@ -1,4 +1,4 @@
-# espresso-rs (Release Candidate)
+# espresso-rs (v0.2.0)
 
 Reimplementación segura en Rust puro (100% compatible con `wasm32-unknown-unknown`, sin `unsafe`) del minimizador lógico heurístico **Berkeley Espresso 2.3** junto con un pipeline completo de síntesis inversa para archivos binarios `.prs` de Cypress Warp y generación de mapas de fusibles **JEDEC (JESD3-C)** con **Bit-Perfect Match** verificado frente al fitter propietario original (`c37kfit.exe`).
 
@@ -120,11 +120,12 @@ Los siguientes recursos son **completamente opcionales** y están pensados únic
   - **Multiplexores y control condicional:** sentencias concurrentes `when ... else` y bloques secuenciales/combinacionales `if ... then ... elsif ... else` y `case ... is`.
 - **Minimizador Espresso multi-salida ([`src/espresso.rs`](src/espresso.rs)):**
   Representación posicional en palabras de 64 bits ([`src/cube.rs`](src/cube.rs), [`src/cover.rs`](src/cover.rs)), soporte para covers `f`, `fd`, `fr` y `fdr` ([`src/pla.rs`](src/pla.rs)), y minimización heurística conjunta.
-- **Exportación de ecuaciones y JEDEC ([`src/device.rs`](src/device.rs), [`src/jedec.rs`](src/jedec.rs)):**
+- **Exportación de ecuaciones y JEDEC 100% determinista ([`src/device.rs`](src/device.rs), [`src/jedec.rs`](src/jedec.rs)):**
+  - Uso exclusivo de estructuras ordenadas (`BTreeMap` / `BTreeSet`, cero `HashMap`/`HashSet` en `src/`), garantizando asignaciones de pines y mapas `.jed` idénticos byte a byte.
   - [`src/pla_to_eqn.rs`](src/pla_to_eqn.rs): convierte el `.pla` minimizado en ecuaciones SOP legibles (`y = ...;`, `q.d = ...;`).
-  - [`src/jedec.rs`](src/jedec.rs): genera archivos estándar JESD3-C (`\x02` STX, `NOTE`, `*QP`, `*QF`, `*F0`/`*F1`, bloques `*L`, checksum de fusibles `*C`, `\x03` ETX y checksum de transmisión de 16 bits) para **Lattice GAL16V8** (20 pines, 2194 fusibles), **Lattice GAL22V10** (24 pines, 5828 fusibles) y **Cypress CY37032VP44** (44 pines PLCC, 15034 fusibles con modelo físico denso, PIM y PTM steering).
-- **Interfaz WebAssembly y Pin Planner ([`src/lib.rs`](src/lib.rs), [`www/index.html`](www/index.html)):**
-  Ejecución 100% local en el navegador con carga de `.prs`/`.pla` por drag-and-drop, selector de dispositivo (`GAL16V8`, `GAL22V10`, `CY37032`), auto-completado de pines desde atributos VHDL (`prs_pin_map_wasm`), minimización instantánea y descarga directa de `.jed`.
+  - [`src/jedec.rs`](src/jedec.rs): genera archivos estándar JESD3-C (`\x02` STX, `NOTE`, `*QP`, `*QF`, `*F0`/`*F1`, bloques `*L`, checksum de fusibles `*C`, `\x03` ETX y checksum de transmisión de 16 bits) con precisión a nivel de silicio (intercalado real de columnas AND, fusibles `SYN`/`AC0`/`AC1`/`PTD`, modo Registered `.d` con retroalimentación `QBAR_REG_FB` y enrutador PIM sin colisiones) para **Lattice GAL16V8** (20 pines, 2194 fusibles), **Lattice GAL22V10** (24 pines, 5828 fusibles) y **Cypress CY37032VP44** (44 pines PLCC, 15034 fusibles con paridad bit-perfect en checksum contra `c37kfit.exe`).
+- **Interfaz WebAssembly y Pin Planner en 3 pasos ([`src/lib.rs`](src/lib.rs), [`www/index.html`](www/index.html)):**
+  Ejecución 100% local en el navegador con carga de `.prs`/`.pla` por drag-and-drop (y ejemplo integrado `warp_test/test.prs` compatible con `./serve.sh`, `dist/` y GitHub Pages), selector de dispositivo (`GAL16V8`, `GAL22V10`, `CY37032`), extracción completa de `attribute pin_numbers` (concatenación `&`, rangos de buses y normalización `sig(i)` $\rightarrow$ `sig[i]`), validación estricta de pines dedicados (`CLK`, `/OE`, `VCC`/`GND`, entradas puras vs. macroceldas I/O), layout en dos líneas sin truncado de buses ni PTs, badges visuales (`🔒 VHDL`, `✋ Manual`, `⚡ CLK`, `🔗 FB`, `D-FF`, `Auto`), botón *Restaurar pines automáticos* y descarga directa de `.jed`.
 
 ---
 
@@ -168,9 +169,10 @@ El script opcional [`verify_jedec.sh`](verify_jedec.sh) compila el diseño `.vhd
 | `src/prs_parser.rs` | Parser del formato binario `.prs` (AST de Cypress Warp) |
 | `src/prs_to_pla.rs` | Evaluador simbólico del AST `.prs` a tabla de verdad `.pla` |
 | `src/pla_to_eqn.rs` | Conversor de `.pla` a ecuaciones booleanas SOP |
-| `src/jedec.rs` | Generador JESD3-C (`JedecFile`, `DeviceConfig`, `pla_to_jedec`) |
-| `src/lib.rs` | API pública y endpoints `wasm-bindgen` |
-| `www/index.html` | Aplicación web interactiva sin backend |
+| `src/device.rs` | Perfiles físicos de silicio, roles de pines y fusibles (`GAL16V8`, `GAL22V10`, `CY37032`) |
+| `src/jedec.rs` | Planificador de pines en 3 pasos y generador JESD3-C (`JedecFile`, `pla_to_jedec`) |
+| `src/lib.rs` | API pública y endpoints `wasm-bindgen` (`plan_pins_wasm`, `prs_pin_map_wasm`, etc.) |
+| `www/index.html` | Aplicación web interactiva y Pin Planner sin backend |
 
 ---
 
@@ -213,7 +215,7 @@ Para distribuir la aplicación web como un sitio estático autónomo (sin necesi
 .\build_dist.ps1
 ```
 
-Ambos scripts compilan el binario WebAssembly optimizado para tamaño (`opt-level = "s"`, `lto = true`), copian la interfaz web y los artefactos (`espresso_rs.js` y `espresso_rs_bg.wasm`) dentro de `dist/` y reescriben las importaciones a rutas relativas (`./pkg/`).
+Ambos scripts compilan el binario WebAssembly optimizado para tamaño (`opt-level = "s"`, `lto = true`), copian la interfaz web, el fixture de prueba (`warp_test/test.prs`) y los artefactos (`espresso_rs.js` y `espresso_rs_bg.wasm`) dentro de `dist/`, y reescriben las importaciones a rutas relativas (`./pkg/`).
 
 ### Publicar en GitHub Pages
 1. Genera `dist/` ejecutando `./build_dist.sh` o `.\build_dist.ps1`.
@@ -307,3 +309,18 @@ Si intentaste instalar WineHQ previamente y tienes repositorios externos generan
 sudo rm -f /etc/apt/sources.list.d/*winehq*
 sudo rm -f /etc/apt/keyrings/*winehq* /usr/share/keyrings/*winehq*
 sudo apt update
+```
+
+---
+
+## Historial de Versiones (Changelog)
+
+### `v0.2.0` — Síntesis Determinista, Pin Planner en 3 Pasos y Precisión de Silicio (2026-12-25)
+- **Motor 100% determinista:** Eliminación total de `HashMap`/`HashSet` en `src/` (migración completa a `BTreeMap`/`BTreeSet`), garantizando salidas `.jed` y asignaciones de pines idénticas byte a byte en todas las plataformas.
+- **Planificador de pines en 3 pasos y pines dedicados:** Extracción completa de `attribute pin_numbers` (soporte para concatenación `&`, rangos de buses y normalización `sig(i)` $\rightarrow$ `sig[i]`), validación estricta de pines dedicados (`CLK`, `/OE`, `VCC`/`GND`, entradas puras vs. macroceldas I/O) y reporte de errores estructurados en Rust/WASM (`plan_pins_wasm`).
+- **Correcciones a nivel de silicio (`GAL16V8`, `GAL22V10`, `CY37032`):** Intercalado real de columnas AND, direcciones exactas de fusibles `SYN`/`AC0`/`AC1`/`PTD`, soporte de modo Registered (`.d`) con retroalimentación `QBAR_REG_FB`, y enrutador PIM sin colisiones para `CY37032VP44` (paridad bit-perfect en checksum contra `c37kfit.exe`).
+- **Interfaz WebAssembly (`www/index.html`):** Nuevo Pin Planner con layout en dos líneas (sin truncado de nombres de buses largos ni capacidad de PTs), badges visuales (`🔒 VHDL`, `✋ Manual`, `⚡ CLK`, `🔗 FB`, `D-FF`, `Auto`), botón *Restaurar pines automáticos* y carga resiliente de `warp_test/test.prs` tanto en `dist/` (GitHub Pages) como en `./serve.sh`.
+- **Calidad y empaquetado:** 51 pruebas unitarias y de integración en verde (`cargo test`), 0 warnings en `cargo clippy` (nativo y `wasm32-unknown-unknown`) y blindaje de scripts (`build_dist.sh`, `build_dist.ps1`, `build_student_bundle.sh`, `serve.sh`, `verify_jedec.sh`).
+
+### `v0.1.0` — Lanzamiento Inicial
+- Reimplementación segura en Rust (`#![forbid(unsafe_code)]`) de Berkeley Espresso 2.3 multi-salida, parser binario `.prs` de Cypress Warp, exportación SOP/JEDEC inicial e interfaz WebAssembly local.

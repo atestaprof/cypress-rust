@@ -268,7 +268,7 @@
 
     .pin-planner-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
       gap: 1rem;
     }
 
@@ -280,6 +280,7 @@
       display: flex;
       flex-direction: column;
       gap: 0.6rem;
+      min-width: 0;
     }
 
     .pin-group h3 {
@@ -292,10 +293,10 @@
 
     .pin-row {
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.65rem;
-      padding: 0.35rem 0.5rem;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.45rem;
+      padding: 0.5rem 0.65rem;
       border-radius: 6px;
       background: var(--surface-elevated);
       border: 1px solid var(--border);
@@ -303,18 +304,28 @@
 
     .pin-sig-wrap {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 0.45rem;
+      justify-content: space-between;
+      gap: 0.35rem 0.5rem;
       min-width: 0;
+      width: 100%;
     }
 
     .pin-sig-name {
       font-family: var(--font-mono);
-      font-size: 0.84rem;
+      font-size: 0.86rem;
       font-weight: 600;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      line-height: 1.3;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+    }
+
+    .pin-badges-wrap {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.35rem;
     }
 
     .pin-vhdl-badge {
@@ -335,15 +346,58 @@
       border-color: rgba(26, 127, 55, 0.45);
     }
 
+    .pin-badge-manual {
+      background: rgba(88, 166, 255, 0.14);
+      border-color: rgba(88, 166, 255, 0.55);
+      color: var(--info);
+    }
+
+    .pin-badge-ded {
+      background: rgba(210, 153, 34, 0.18);
+      border-color: rgba(210, 153, 34, 0.6);
+      color: #e3b341;
+    }
+
+    [data-theme="light"] .pin-badge-ded {
+      color: #9a6700;
+    }
+
+    .pin-badge-fb {
+      background: rgba(188, 140, 255, 0.16);
+      border-color: rgba(188, 140, 255, 0.5);
+      color: #d2a8ff;
+    }
+
+    [data-theme="light"] .pin-badge-fb {
+      color: #6639ba;
+    }
+
+    .pin-badge-auto {
+      background: var(--surface);
+      border-color: var(--border);
+      color: var(--text-muted);
+    }
+
     .pin-row.pin-vhdl-locked {
       border-color: rgba(63, 185, 80, 0.5);
     }
 
+    .pin-row.pin-manual-locked {
+      border-color: rgba(88, 166, 255, 0.5);
+    }
+
+    .pin-row.pin-error-row {
+      border-color: var(--danger);
+      background: var(--danger-bg);
+    }
+
     .pin-row select {
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
       font-family: var(--font-mono);
-      font-size: 0.8rem;
-      padding: 0.3rem 0.5rem;
-      min-width: 155px;
+      font-size: 0.82rem;
+      padding: 0.38rem 0.55rem;
     }
 
     .pin-warning {
@@ -702,7 +756,10 @@
             <option value="GAL22V10" selected>Lattice GAL22V10 (24 pines)</option>
             <option value="CY37032">Cypress CY37032 (44 pines)</option>
           </select>
-          <span id="pin-planner-meta" class="panel-meta">Pines 1, 2–11, 13: Entradas · Pines 14–23: Macrocélulas I/O · Pin 12/24: GND/VCC</span>
+          <button id="reset-pins-btn" class="secondary" type="button" title="Descartar cambios manuales del Pin Planner">
+            Restaurar pines automáticos
+          </button>
+          <span id="pin-planner-meta" class="panel-meta">Pines 1 (CLK), 2–11, 13: Entradas · Pines 14–23: Macrocélulas I/O · Pin 12/24: GND/VCC</span>
         </div>
       </div>
       <div class="pin-planner-body">
@@ -715,7 +772,7 @@
   </main>
 
   <footer>
-    Ejecutando <code>run_espresso</code>, <code>parse_prs_summary</code>, <code>prs_to_pla_wasm</code>, <code>prs_pin_map_wasm</code>, <code>pla_to_eqn_wasm</code> y <code>pla_to_jedec_wasm</code> localmente en el navegador vía WebAssembly (cero servidor backend).
+    Ejecutando <code>run_espresso</code>, <code>parse_prs_summary</code>, <code>prs_to_pla_wasm</code>, <code>prs_pin_map_wasm</code>, <code>plan_pins_wasm</code>, <code>pla_to_eqn_wasm</code> y <code>pla_to_jedec_wasm</code> localmente en el navegador vía WebAssembly (cero servidor backend).
   </footer>
 
   <script type="module">
@@ -724,6 +781,7 @@
       parse_prs_summary,
       prs_to_pla_wasm,
       prs_pin_map_wasm,
+      plan_pins_wasm,
       pla_to_eqn_wasm,
       pla_to_jedec_wasm
     } from "../pkg/espresso_rs.js";
@@ -822,6 +880,7 @@
     const pinPlannerGrid = document.getElementById("pin-planner-grid");
     const pinWarningBanner = document.getElementById("pin-warning-banner");
     const deviceSelector = document.getElementById("device-selector");
+    const resetPinsBtn = document.getElementById("reset-pins-btn");
     const pinPlannerMeta = document.getElementById("pin-planner-meta");
 
     function renderChipList(container, items, extraClass = "") {
@@ -875,7 +934,26 @@
     }
 
     let vhdlPinMap = {};
-    let vhdlPinConflicts = [];
+    let prsClocks = [];
+    let manualPinOverrides = {};
+    let lastPlanError = null;
+
+    function normalizeSignalName(sig) {
+      const lower = String(sig ?? "").trim().toLowerCase();
+      return lower.replace(/\(\s*(\d+)\s*\)/g, "[$1]");
+    }
+
+    function normalizePinObject(obj) {
+      const out = {};
+      if (!obj || typeof obj !== "object") return out;
+      for (const [k, v] of Object.entries(obj)) {
+        const pin = parseInt(v, 10);
+        if (!Number.isNaN(pin)) {
+          out[normalizeSignalName(k)] = pin;
+        }
+      }
+      return out;
+    }
 
     function processPrsBytes(fileName, bytes) {
       clearError();
@@ -890,21 +968,26 @@
         const summary = JSON.parse(summaryJson);
         renderPrsInspector(summary);
 
+        prsClocks = Array.isArray(summary.clocks) ? summary.clocks : [];
+        manualPinOverrides = {};
         try {
-          vhdlPinMap = JSON.parse(prs_pin_map_wasm(bytes));
+          vhdlPinMap = normalizePinObject(JSON.parse(prs_pin_map_wasm(bytes)));
         } catch {
           vhdlPinMap = {};
         }
 
         const plaText = prs_to_pla_wasm(bytes);
         const pinCount = Object.keys(vhdlPinMap).length;
+        const clkNote = prsClocks.length > 0 ? ` · CLK: ${prsClocks.join(", ")}` : "";
         prsFileLabel.textContent = pinCount > 0
-          ? `Archivo cargado: ${fileName} (${bytes.length} bytes) → .pla generado (${pinCount} pines fijados desde VHDL).`
-          : `Archivo cargado: ${fileName} (${bytes.length} bytes) → .pla generado y minimizado automáticamente.`;
+          ? `Archivo cargado: ${fileName} (${bytes.length} bytes) → .pla generado (${pinCount} pines fijados desde VHDL${clkNote}).`
+          : `Archivo cargado: ${fileName} (${bytes.length} bytes) → .pla generado y minimizado automáticamente${clkNote}.`;
         plaInput.value = plaText;
         executeMinimization();
       } catch (err) {
         vhdlPinMap = {};
+        prsClocks = [];
+        manualPinOverrides = {};
         prsInspector.classList.remove("visible");
         plaOutput.value = "";
         eqnOutput.value = "";
@@ -921,6 +1004,8 @@
       try {
         if (lowerName.endsWith(".pla")) {
           vhdlPinMap = {};
+          prsClocks = [];
+          manualPinOverrides = {};
           prsInspector.classList.remove("visible");
           plaInput.value = await file.text();
           prsFileLabel.textContent = `Archivo .pla cargado: ${file.name}`;
@@ -954,9 +1039,11 @@
 
     const DEVICE_PROFILES = {
       GAL16V8: {
-        meta: "GAL16V8 (20 pines DIP) · 1 (CLK), 2–9, 11 (/OE): Entradas · 12–19: Macrocélulas I/O · 10/20: GND/VCC",
-        inputPins: [2, 3, 4, 5, 6, 7, 8, 9, 1, 11, 19, 18, 17, 14, 13, 12],
+        meta: "GAL16V8 (20 pines DIP) · 1 (CLK/IN), 2–9 (IN), 11 (/OE/IN) · 12–19 (I/O OLMC) · 10/20: GND/VCC",
+        inputPins: [2, 3, 4, 5, 6, 7, 8, 9, 1, 11, 19, 18, 17, 16, 15, 14, 13, 12],
         outputSelectPins: [19, 18, 17, 16, 15, 14, 13, 12],
+        clockPins: [1],
+        oePins: [11],
         defaultOutputPins: [19, 18, 17, 16, 15, 14, 13, 12],
         formatPin: (pin) => {
           if (pin === 1) return "Pin 1 (CLK / IN)";
@@ -967,19 +1054,22 @@
         },
       },
       GAL22V10: {
-        meta: "GAL22V10 (24 pines) · 1, 2–11, 13: Entradas · 14–23: Macrocélulas I/O · 12/24: GND/VCC",
-        inputPins: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14],
-        outputSelectPins: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14],
+        meta: "GAL22V10 (24 pines DIP) · 1 (CLK/IN0), 2–11 & 13 (IN) · 14–23 (I/O OLMC: 8..16 PTs) · 12/24: GND/VCC",
+        inputPins: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 1, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14],
+        outputSelectPins: [23, 22, 21, 20, 19, 18, 17, 16, 15, 14],
+        clockPins: [1],
+        oePins: [],
         defaultOutputPins: [23, 22, 21, 20, 19, 18, 17, 16, 15, 14],
         formatPin: (pin) => {
+          const pts = { 23: 8, 22: 10, 21: 12, 20: 14, 19: 16, 18: 16, 17: 14, 16: 12, 15: 10, 14: 8 };
           if (pin === 1) return "Pin 1 (CLK / IN0)";
           if (pin >= 2 && pin <= 11) return `Pin ${pin} (IN${pin - 1})`;
           if (pin === 13) return "Pin 13 (IN11)";
-          return `Pin ${pin} (I/O OLMC${23 - pin})`;
+          return `Pin ${pin} (I/O OLMC${23 - pin} · ${pts[pin]} PTs)`;
         },
       },
       CY37032: {
-        meta: "CY37032VP44 (44 pines PLCC) · 32 I/O (MC1–MC32) · Pines 10,13,32,33,35: Entradas/CLK",
+        meta: "CY37032VP44 (44 pines PLCC) · 32 I/O (MC1–MC32) · 10,13,32,35 (IN/CLK) · 33 (IN solo) · 1,12,23,34 GND · 22,44 VCC",
         inputPins: [
           10, 13, 32, 33, 35,
           2, 3, 4, 5, 6, 7, 8, 9, 14, 15, 16, 17, 18, 19, 20, 21,
@@ -987,15 +1077,16 @@
         ],
         outputSelectPins: [
           2, 3, 4, 5, 6, 7, 8, 9, 14, 15, 16, 17, 18, 19, 20, 21,
-          24, 25, 26, 27, 28, 29, 30, 31, 36, 37, 38, 39, 40, 41, 42, 43,
-          10, 13, 32, 33, 35
+          24, 25, 26, 27, 28, 29, 30, 31, 36, 37, 38, 39, 40, 41, 42, 43
         ],
+        clockPins: [10, 13, 32, 35],
+        oePins: [],
         defaultOutputPins: [
           2, 3, 4, 5, 6, 7, 8, 9, 14, 15, 16, 17, 18, 19, 20, 21,
           24, 25, 26, 27, 28, 29, 30, 31, 36, 37, 38, 39, 40, 41, 42, 43
         ],
         formatPin: (pin) => {
-          const ded = { 10: "IN33 / CLK0", 13: "IN34 / CLK1", 32: "IN35 / CLK2", 33: "IN36", 35: "IN37 / CLK3" };
+          const ded = { 10: "IN33 / CLK0", 13: "IN34 / CLK1", 32: "IN35 / CLK2", 33: "IN36 (solo IN)", 35: "IN37 / CLK3" };
           if (ded[pin]) return `Pin ${pin} (${ded[pin]})`;
           if (pin >= 2 && pin <= 9) return `Pin ${pin} (I/O MC${pin - 1} · LAB1)`;
           if (pin >= 14 && pin <= 21) return `Pin ${pin} (I/O MC${pin - 5} · LAB1)`;
@@ -1026,73 +1117,34 @@
       return { inputs, outputs };
     }
 
-    function validatePinPlanner() {
-      const device = deviceSelector.value || "GAL22V10";
-      const selects = Array.from(pinPlannerGrid.querySelectorAll("select[data-signal]"));
-      const warnings = [...vhdlPinConflicts];
-      const inPins = new Map();
-      const outPins = new Map();
-      let hasSequentialOut = false;
-      let clkSignal = null;
-      let clkPin = null;
-
-      for (const sel of selects) {
-        const sig = sel.dataset.signal;
-        const role = sel.dataset.role;
-        const pin = parseInt(sel.value, 10);
-
-        if (role === "output") {
-          if (sig.toLowerCase().endsWith(".d")) {
-            hasSequentialOut = true;
-          }
-          if (device === "GAL16V8" && (pin === 1 || (pin >= 2 && pin <= 9) || pin === 11)) {
-            warnings.push(
-              `Salida "${sig}" asignada al Pin ${pin} (solo entrada). En GAL16V8 las salidas requieren pines de macrocélula 12–19.`
-            );
-          } else if (device === "GAL22V10" && ((pin >= 2 && pin <= 13) || pin === 1)) {
-            warnings.push(
-              `Salida "${sig}" asignada al Pin ${pin} (solo entrada). En GAL22V10 las salidas requieren pines de macrocélula 14–23.`
-            );
-          } else if (device === "CY37032" && [10, 13, 32, 33, 35].includes(pin)) {
-            warnings.push(
-              `Salida "${sig}" asignada al Pin ${pin} (entrada dedicada en CY37032VP44). Usa un pin de macrocélula I/O.`
-            );
-          }
-          if (outPins.has(pin)) {
-            warnings.push(`Conflicto: el Pin ${pin} está asignado a las salidas "${outPins.get(pin)}" y "${sig}".`);
-          } else {
-            outPins.set(pin, sig);
-          }
-        } else {
-          if (sig.toLowerCase() === "clk" || sig.toLowerCase() === "clock") {
-            clkSignal = sig;
-            clkPin = pin;
-          }
-          if (inPins.has(pin)) {
-            warnings.push(`Conflicto: el Pin ${pin} está asignado a las entradas "${inPins.get(pin)}" y "${sig}".`);
-          } else {
-            inPins.set(pin, sig);
-          }
+    function lookupPinSource(sig, mapObj) {
+      const norm = normalizeSignalName(sig);
+      if (Object.prototype.hasOwnProperty.call(mapObj, norm)) {
+        return mapObj[norm];
+      }
+      if (norm.endsWith(".d")) {
+        const base = norm.slice(0, -2);
+        if (Object.prototype.hasOwnProperty.call(mapObj, base)) {
+          return mapObj[base];
         }
       }
+      return undefined;
+    }
 
-      if (device === "GAL22V10" || device === "GAL16V8") {
-        if (clkSignal !== null && clkPin !== 1) {
-          warnings.push(
-            `Señal de reloj "${clkSignal}" asignada al Pin ${clkPin}. Para lógica secuencial en ${device} debe ir en el Pin 1 (CLK).`
-          );
-        } else if (hasSequentialOut && clkSignal === null) {
-          const pin1Used = Array.from(inPins.entries()).some(([, s]) => s.toLowerCase() === "clk");
-          if (!pin1Used) {
-            warnings.push(
-              `Diseño secuencial (.d) detectado: asegúrate de conectar el reloj síncrono al Pin 1 (CLK) del ${device}.`
-            );
-          }
-        }
+    function buildEffectivePinMap() {
+      const merged = {};
+      for (const [k, v] of Object.entries(vhdlPinMap)) {
+        merged[k] = v;
       }
+      for (const [k, v] of Object.entries(manualPinOverrides)) {
+        merged[k] = v;
+      }
+      return merged;
+    }
 
-      if (warnings.length > 0) {
-        pinWarningBanner.textContent = warnings.map((w) => `⚠ ${w}`).join("\n");
+    function showPinWarning(msg) {
+      if (msg) {
+        pinWarningBanner.textContent = msg;
         pinWarningBanner.classList.add("visible");
       } else {
         pinWarningBanner.textContent = "";
@@ -1100,146 +1152,263 @@
       }
     }
 
-    function lookupVhdlPin(sig) {
-      if (Object.prototype.hasOwnProperty.call(vhdlPinMap, sig)) {
-        return vhdlPinMap[sig];
-      }
-      if (sig.toLowerCase().endsWith(".d")) {
-        const base = sig.slice(0, -2);
-        if (Object.prototype.hasOwnProperty.call(vhdlPinMap, base)) {
-          return vhdlPinMap[base];
-        }
-      }
-      return undefined;
+    function makeBadge(text, extraClass = "", title = "") {
+      const badge = document.createElement("span");
+      badge.className = extraClass ? `pin-vhdl-badge ${extraClass}` : "pin-vhdl-badge";
+      badge.textContent = text;
+      if (title) badge.title = title;
+      return badge;
     }
 
     function renderPinPlanner(plaText) {
       const device = deviceSelector.value || "GAL22V10";
       const profile = DEVICE_PROFILES[device] ?? DEVICE_PROFILES.GAL22V10;
-      pinPlannerMeta.textContent = profile.meta;
-
       const { inputs, outputs } = extractPlaSignals(plaText);
+      const effectiveMap = buildEffectivePinMap();
+
       pinPlannerGrid.innerHTML = "";
-      pinWarningBanner.textContent = "";
-      pinWarningBanner.classList.remove("visible");
-      vhdlPinConflicts = [];
+      showPinWarning("");
+      lastPlanError = null;
 
       if (inputs.length === 0 && outputs.length === 0) {
+        pinPlannerMeta.textContent = profile.meta;
         pinPlannerGrid.innerHTML = `<div class="panel-meta">No hay señales para mapear.</div>`;
         return;
       }
 
-      const buildGroup = (title, signals, role, allowedPins, defaultPins) => {
-        const group = document.createElement("div");
-        group.className = "pin-group";
-        const heading = document.createElement("h3");
-        heading.textContent = title;
-        group.appendChild(heading);
+      let plan = null;
+      let planError = null;
+      try {
+        const planJson = plan_pins_wasm(
+          plaText,
+          device,
+          JSON.stringify(effectiveMap),
+          JSON.stringify(prsClocks)
+        );
+        plan = JSON.parse(planJson);
+      } catch (err) {
+        planError = err instanceof Error ? err.message : String(err);
+        lastPlanError = planError;
+      }
 
-        const usedDefaults = new Set();
-        for (const sig of signals) {
-          const vhdlPin = lookupVhdlPin(sig);
-          if (vhdlPin !== undefined && allowedPins.includes(vhdlPin)) {
-            usedDefaults.add(vhdlPin);
-          }
+      if (plan) {
+        pinPlannerMeta.textContent = `${profile.meta} · Modo: ${plan.mode}`;
+        downloadJedBtn.disabled = false;
+      } else {
+        pinPlannerMeta.textContent = profile.meta;
+        showPinWarning(`⚠ Restricción de pines inválida en ${device}: ${planError}`);
+        showError(`Asignación de pines inválida (${device})`, planError);
+      }
+
+      const makeRow = ({ signal, role, allowedPins, selectedPin, badges, isErrorRow, onPinChange }) => {
+        const row = document.createElement("div");
+        row.className = "pin-row";
+        const normSig = normalizeSignalName(signal);
+        const hasManual = lookupPinSource(signal, manualPinOverrides) !== undefined;
+        const hasVhdl = lookupPinSource(signal, vhdlPinMap) !== undefined;
+
+        if (isErrorRow) row.classList.add("pin-error-row");
+        else if (hasManual) row.classList.add("pin-manual-locked");
+        else if (hasVhdl) row.classList.add("pin-vhdl-locked");
+
+        const sigWrap = document.createElement("div");
+        sigWrap.className = "pin-sig-wrap";
+        const label = document.createElement("span");
+        label.className = "pin-sig-name";
+        label.textContent = signal;
+        sigWrap.appendChild(label);
+
+        const badgesWrap = document.createElement("div");
+        badgesWrap.className = "pin-badges-wrap";
+        for (const b of badges) badgesWrap.appendChild(b);
+        sigWrap.appendChild(badgesWrap);
+
+        const select = document.createElement("select");
+        select.dataset.signal = signal;
+        select.dataset.normSignal = normSig;
+        select.dataset.role = role;
+        select.setAttribute("aria-label", `Pin físico para ${signal}`);
+
+        const optionPins = [...allowedPins];
+        if (selectedPin !== undefined && !optionPins.includes(selectedPin)) {
+          optionPins.unshift(selectedPin);
         }
-        const clkDefaultPin = device === "CY37032" ? 10 : 1;
-        const defaultFor = (sig, idx) => {
-          const vhdlPin = lookupVhdlPin(sig);
-          if (vhdlPin !== undefined) {
-            if (allowedPins.includes(vhdlPin)) {
-              return vhdlPin;
-            }
-            vhdlPinConflicts.push(
-              `Atributo VHDL pide Pin ${vhdlPin} para ${role === "input" ? "entrada" : "salida"} "${sig}", pero no es válido en ${device}. Se usó asignación automática.`
-            );
+        let selectedPinDesc = "";
+        for (const pin of optionPins) {
+          const opt = document.createElement("option");
+          opt.value = String(pin);
+          const optLabel = allowedPins.includes(pin)
+            ? profile.formatPin(pin)
+            : `Pin ${pin} (Inválido)`;
+          opt.textContent = optLabel;
+          if (pin === selectedPin) {
+            opt.selected = true;
+            selectedPinDesc = optLabel;
           }
-          if (role === "input" && (sig.toLowerCase() === "clk" || sig.toLowerCase() === "clock")) {
-            usedDefaults.add(clkDefaultPin);
-            return clkDefaultPin;
-          }
-          for (const candidate of defaultPins) {
-            if (!usedDefaults.has(candidate)) {
-              usedDefaults.add(candidate);
-              return candidate;
-            }
-          }
-          return defaultPins[idx % defaultPins.length];
-        };
-
-        if (role === "input" && signals.some((s) => s.toLowerCase() === "clk" || s.toLowerCase() === "clock")) {
-          usedDefaults.add(clkDefaultPin);
+          select.appendChild(opt);
         }
 
-        signals.forEach((sig, idx) => {
-          const row = document.createElement("div");
-          row.className = "pin-row";
+        const fullTooltip = selectedPinDesc ? `${signal} → ${selectedPinDesc}` : signal;
+        row.title = fullTooltip;
+        label.title = fullTooltip;
+        select.title = fullTooltip;
 
-          const sigWrap = document.createElement("div");
-          sigWrap.className = "pin-sig-wrap";
-
-          const label = document.createElement("span");
-          label.className = "pin-sig-name";
-          label.textContent = sig;
-          label.title = sig;
-          sigWrap.appendChild(label);
-
-          const vhdlPin = lookupVhdlPin(sig);
-          const vhdlMatched = vhdlPin !== undefined && allowedPins.includes(vhdlPin);
-          if (vhdlMatched) {
-            row.classList.add("pin-vhdl-locked");
-            const badge = document.createElement("span");
-            badge.className = "pin-vhdl-badge";
-            badge.textContent = "Fijado por VHDL";
-            badge.title = `Asignado automáticamente a Pin ${vhdlPin} desde el atributo pin_numbers del VHDL`;
-            sigWrap.appendChild(badge);
-          }
-
-          const select = document.createElement("select");
-          select.dataset.signal = sig;
-          select.dataset.role = role;
-
-          const chosenDefault = defaultFor(sig, idx);
-          for (const pin of allowedPins) {
-            const opt = document.createElement("option");
-            opt.value = String(pin);
-            opt.textContent = profile.formatPin(pin);
-            if (pin === chosenDefault) opt.selected = true;
-            select.appendChild(opt);
-          }
-
-          select.addEventListener("change", validatePinPlanner);
-          row.appendChild(sigWrap);
-          row.appendChild(select);
-          group.appendChild(row);
+        select.addEventListener("change", () => {
+          const chosenPin = parseInt(select.value, 10);
+          onPinChange(chosenPin);
         });
 
-        return group;
+        row.appendChild(sigWrap);
+        row.appendChild(select);
+        return row;
       };
 
-      if (inputs.length > 0) {
-        pinPlannerGrid.appendChild(
-          buildGroup("Entradas (.ilb)", inputs, "input", profile.inputPins, profile.inputPins)
-        );
-      }
-      if (outputs.length > 0) {
-        pinPlannerGrid.appendChild(
-          buildGroup("Salidas (.ob)", outputs, "output", profile.outputSelectPins, profile.defaultOutputPins)
-        );
+      const sourceBadgesFor = (sig, extraBadges = []) => {
+        const badges = [...extraBadges];
+        if (lookupPinSource(sig, manualPinOverrides) !== undefined) {
+          badges.push(makeBadge("✋ Manual", "pin-badge-manual", "Fijado manualmente en el Pin Planner"));
+        } else if (lookupPinSource(sig, vhdlPinMap) !== undefined) {
+          badges.push(makeBadge("🔒 VHDL", "", "Fijado desde attribute pin_numbers del VHDL"));
+        } else {
+          badges.push(makeBadge("Auto", "pin-badge-auto", "Asignado determinísticamente por el fitter Rust"));
+        }
+        return badges;
+      };
+
+      // Dedicated control pins (CLK / OE)
+      if (plan && (plan.clock || plan.oe)) {
+        const ctrlGroup = document.createElement("div");
+        ctrlGroup.className = "pin-group";
+        const heading = document.createElement("h3");
+        heading.textContent = "Pines Dedicados de Control";
+        ctrlGroup.appendChild(heading);
+
+        if (plan.clock) {
+          const clkSig = plan.clock.signal;
+          const clkBadges = [makeBadge("⚡ CLK", "pin-badge-ded", "Reloj global dedicado")];
+          ctrlGroup.appendChild(
+            makeRow({
+              signal: clkSig,
+              role: "clock",
+              allowedPins: profile.clockPins,
+              selectedPin: plan.clock.pin,
+              badges: sourceBadgesFor(clkSig, clkBadges),
+              isErrorRow: false,
+              onPinChange: (pin) => {
+                manualPinOverrides[normalizeSignalName(clkSig)] = pin;
+                renderPinPlanner(plaText);
+              },
+            })
+          );
+        }
+
+        if (plan.oe) {
+          const oeSig = plan.oe.signal;
+          const oeBadges = [makeBadge("⚡ /OE", "pin-badge-ded", "Habilitación de salida dedicada (Pin 11)")];
+          ctrlGroup.appendChild(
+            makeRow({
+              signal: oeSig,
+              role: "oe",
+              allowedPins: profile.oePins.length > 0 ? profile.oePins : [plan.oe.pin],
+              selectedPin: plan.oe.pin,
+              badges: sourceBadgesFor(oeSig, oeBadges),
+              isErrorRow: false,
+              onPinChange: (pin) => {
+                manualPinOverrides[normalizeSignalName(oeSig)] = pin;
+                renderPinPlanner(plaText);
+              },
+            })
+          );
+        }
+
+        pinPlannerGrid.appendChild(ctrlGroup);
       }
 
-      validatePinPlanner();
+      // Inputs group
+      if (inputs.length > 0) {
+        const inGroup = document.createElement("div");
+        inGroup.className = "pin-group";
+        const heading = document.createElement("h3");
+        heading.textContent = "Entradas (.ilb)";
+        inGroup.appendChild(heading);
+
+        inputs.forEach((sig, idx) => {
+          const planIn = plan?.inputs?.[idx];
+          const norm = normalizeSignalName(sig);
+          const isFb = Boolean(planIn?.feedback);
+          const extra = isFb
+            ? [makeBadge("🔗 FB", "pin-badge-fb", "Retroalimentación de macrocélula registrada (comparte pin con .d)")]
+            : [];
+          const selectedPin = planIn?.pin ?? lookupPinSource(sig, effectiveMap) ?? profile.inputPins[idx % profile.inputPins.length];
+          const allowedPins = isFb ? profile.outputSelectPins : profile.inputPins;
+
+          inGroup.appendChild(
+            makeRow({
+              signal: sig,
+              role: "input",
+              allowedPins,
+              selectedPin,
+              badges: sourceBadgesFor(sig, extra),
+              isErrorRow: Boolean(planError && lookupPinSource(sig, effectiveMap) !== undefined),
+              onPinChange: (pin) => {
+                manualPinOverrides[norm] = pin;
+                if (isFb) {
+                  manualPinOverrides[`${norm}.d`] = pin;
+                }
+                clearError();
+                renderPinPlanner(plaText);
+              },
+            })
+          );
+        });
+        pinPlannerGrid.appendChild(inGroup);
+      }
+
+      // Outputs group
+      if (outputs.length > 0) {
+        const outGroup = document.createElement("div");
+        outGroup.className = "pin-group";
+        const heading = document.createElement("h3");
+        heading.textContent = "Salidas (.ob)";
+        outGroup.appendChild(heading);
+
+        outputs.forEach((sig, idx) => {
+          const planOut = plan?.outputs?.[idx];
+          const norm = normalizeSignalName(sig);
+          const isReg = Boolean(planOut?.registered || norm.endsWith(".d"));
+          const extra = isReg
+            ? [makeBadge("D-FF", "pin-badge-fb", "Salida registrada (macrocélula secuencial)")]
+            : [];
+          const selectedPin = planOut?.pin ?? lookupPinSource(sig, effectiveMap) ?? profile.defaultOutputPins[idx % profile.defaultOutputPins.length];
+
+          outGroup.appendChild(
+            makeRow({
+              signal: sig,
+              role: "output",
+              allowedPins: profile.outputSelectPins,
+              selectedPin,
+              badges: sourceBadgesFor(sig, extra),
+              isErrorRow: Boolean(planError && lookupPinSource(sig, effectiveMap) !== undefined),
+              onPinChange: (pin) => {
+                manualPinOverrides[norm] = pin;
+                if (norm.endsWith(".d")) {
+                  const base = norm.slice(0, -2);
+                  if (inputs.some((i) => normalizeSignalName(i) === base)) {
+                    manualPinOverrides[base] = pin;
+                  }
+                }
+                clearError();
+                renderPinPlanner(plaText);
+              },
+            })
+          );
+        });
+        pinPlannerGrid.appendChild(outGroup);
+      }
     }
 
     function collectPinMapping() {
-      const map = {};
-      for (const sel of pinPlannerGrid.querySelectorAll("select[data-signal]")) {
-        const pin = parseInt(sel.value, 10);
-        if (!Number.isNaN(pin)) {
-          map[sel.dataset.signal] = pin;
-        }
-      }
-      return map;
+      return buildEffectivePinMap();
     }
 
     function executeMinimization() {
@@ -1274,9 +1443,20 @@
     }
 
     presetSelect.addEventListener("change", () => {
+      vhdlPinMap = {};
+      prsClocks = [];
+      manualPinOverrides = {};
       plaInput.value = PRESETS[presetSelect.value] ?? "";
       if (!runBtn.disabled) {
         executeMinimization();
+      }
+    });
+
+    resetPinsBtn.addEventListener("click", () => {
+      manualPinOverrides = {};
+      clearError();
+      if (plaOutput.value) {
+        renderPinPlanner(plaOutput.value);
       }
     });
 
@@ -1378,17 +1558,23 @@
     });
 
     prsSampleBtn.addEventListener("click", async () => {
-      try {
-        const resp = await fetch("../warp_test/test.prs");
-        if (!resp.ok) {
-          throw new Error(`HTTP ${resp.status}`);
+      const candidateUrls = ["./warp_test/test.prs", "../warp_test/test.prs"];
+      const attempts = [];
+      for (const url of candidateUrls) {
+        try {
+          const resp = await fetch(url);
+          if (resp.ok) {
+            const buf = await resp.arrayBuffer();
+            processPrsBytes("warp_test/test.prs", new Uint8Array(buf));
+            return;
+          }
+          attempts.push(`${url} (HTTP ${resp.status})`);
+        } catch (err) {
+          attempts.push(`${url} (${String(err)})`);
         }
-        const buf = await resp.arrayBuffer();
-        processPrsBytes("warp_test/test.prs", new Uint8Array(buf));
-      } catch (err) {
-        errorBanner.textContent = `No se pudo cargar ../warp_test/test.prs: ${String(err)}`;
-        errorBanner.classList.add("visible");
       }
+      errorBanner.textContent = `No se pudo cargar warp_test/test.prs: ${attempts.join(" · ")}`;
+      errorBanner.classList.add("visible");
     });
 
     // Carga inicial del preset seleccionado

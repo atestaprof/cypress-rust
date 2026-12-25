@@ -13,13 +13,14 @@ Write-Host "[2/4] Preparando carpeta dist/..."
 if (Test-Path "dist") {
     Remove-Item -Recurse -Force "dist"
 }
-New-Item -ItemType Directory -Force -Path "dist/pkg" | Out-Null
+New-Item -ItemType Directory -Force -Path "dist/pkg", "dist/warp_test" | Out-Null
 
 Write-Host "[3/4] Copiando archivos estáticos y artefactos WASM..."
 Copy-Item -Path "www/*" -Destination "dist/" -Recurse -Force
 Copy-Item -Path "pkg/espresso_rs.js", "pkg/espresso_rs_bg.wasm" -Destination "dist/pkg/" -Force
+Copy-Item -Path "warp_test/test.prs" -Destination "dist/warp_test/test.prs" -Force
 
 Write-Host "[4/4] Ajustando rutas relativas en dist/index.html..."
-(Get-Content "dist/index.html" -Raw) -replace '\.\./pkg/', './pkg/' | Set-Content "dist/index.html" -NoNewline
+(Get-Content "dist/index.html" -Raw -Encoding UTF8) -replace '\.\./pkg/', './pkg/' | Set-Content "dist/index.html" -NoNewline -Encoding UTF8
 
 Write-Host "Distribución estática generada en: $RootDir\dist"

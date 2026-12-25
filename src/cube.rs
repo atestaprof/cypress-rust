@@ -71,7 +71,7 @@ pub struct Cube {
 
 /// Number of words needed for `nvars` variables (at least one).
 fn words_for(nvars: usize) -> usize {
-    ((nvars + VARS_PER_WORD - 1) / VARS_PER_WORD).max(1)
+    nvars.div_ceil(VARS_PER_WORD).max(1)
 }
 
 impl Cube {
@@ -247,7 +247,7 @@ pub fn cube_contains(a: &Cube, b: &Cube) -> bool {
 pub const OUTS_PER_WORD: usize = 32;
 
 fn out_words_for(nout: usize) -> usize {
-    (nout + OUTS_PER_WORD - 1) / OUTS_PER_WORD
+    nout.div_ceil(OUTS_PER_WORD)
 }
 
 fn last_out_mask(nout: usize) -> u32 {

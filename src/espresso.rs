@@ -48,21 +48,21 @@ pub fn expand(f: &Cover, off: &Cover) -> Cover {
         let mut rejected = vec![false; nv];
         loop {
             let mut best: Option<(usize, Cube)> = None;
-            for v in 0..nv {
-                if rejected[v] || c.get(v) == Part::DontCare {
+            for (v, is_rejected) in rejected.iter_mut().enumerate() {
+                if *is_rejected || c.get(v) == Part::DontCare {
                     continue;
                 }
                 let mut cand = c.clone();
                 cand.set(v, Part::DontCare);
                 if !feasible(&cand) {
-                    rejected[v] = true;
+                    *is_rejected = true;
                     continue;
                 }
                 // Prefer the raise that swallows the most uncovered cubes.
                 let score = (0..n)
                     .filter(|&j| j != i && !covered[j] && cube_contains(&cand, &fc[j]))
                     .count();
-                if best.as_ref().map_or(true, |(s, _)| score > *s) {
+                if best.as_ref().is_none_or(|(s, _)| score > *s) {
                     best = Some((score, cand));
                 }
             }
@@ -334,14 +334,14 @@ pub fn expand_mv(f: &MvCover, off: &MvCover) -> MvCover {
         loop {
             let mut best: Option<((usize, bool, usize), MvCube)> = None;
 
-            for v in 0..nin {
-                if rejected_in[v] || c.input().get(v) == Part::DontCare {
+            for (v, is_rejected) in rejected_in.iter_mut().enumerate() {
+                if *is_rejected || c.input().get(v) == Part::DontCare {
                     continue;
                 }
                 let mut cand = c.clone();
                 cand.input_mut().set(v, Part::DontCare);
                 if !feasible(&cand) {
-                    rejected_in[v] = true;
+                    *is_rejected = true;
                     continue;
                 }
                 let swallowed = (0..n)
@@ -351,19 +351,19 @@ pub fn expand_mv(f: &MvCover, off: &MvCover) -> MvCover {
                     .filter(|&j| j != i && !covered[j] && cube_contains(cand.input(), fc[j].input()))
                     .count();
                 let score = (swallowed, true, overlap);
-                if best.as_ref().map_or(true, |(s, _)| score > *s) {
+                if best.as_ref().is_none_or(|(s, _)| score > *s) {
                     best = Some((score, cand));
                 }
             }
 
-            for k in 0..nout {
-                if rejected_out[k] || c.out_get(k) {
+            for (k, is_rejected) in rejected_out.iter_mut().enumerate() {
+                if *is_rejected || c.out_get(k) {
                     continue;
                 }
                 let mut cand = c.clone();
                 cand.out_set(k, true);
                 if !feasible(&cand) {
-                    rejected_out[k] = true;
+                    *is_rejected = true;
                     continue;
                 }
                 let swallowed = (0..n)
@@ -378,7 +378,7 @@ pub fn expand_mv(f: &MvCover, off: &MvCover) -> MvCover {
                     })
                     .count();
                 let score = (swallowed, false, overlap);
-                if best.as_ref().map_or(true, |(s, _)| score > *s) {
+                if best.as_ref().is_none_or(|(s, _)| score > *s) {
                     best = Some((score, cand));
                 }
             }
@@ -633,20 +633,20 @@ pub fn make_sparse_mv(f: &MvCover, d: &MvCover, off: &MvCover) -> MvCover {
         let mut rejected = vec![false; nin];
         loop {
             let mut best: Option<(usize, MvCube)> = None;
-            for v in 0..nin {
-                if rejected[v] || c.input().get(v) == Part::DontCare {
+            for (v, is_rejected) in rejected.iter_mut().enumerate() {
+                if *is_rejected || c.input().get(v) == Part::DontCare {
                     continue;
                 }
                 let mut cand = c.clone();
                 cand.input_mut().set(v, Part::DontCare);
                 if !feasible(&cand) {
-                    rejected[v] = true;
+                    *is_rejected = true;
                     continue;
                 }
                 let score = (0..n)
                     .filter(|&j| j != i && !covered[j] && mv_cube_contains(&cand, &kept[j]))
                     .count();
-                if best.as_ref().map_or(true, |(s, _)| score > *s) {
+                if best.as_ref().is_none_or(|(s, _)| score > *s) {
                     best = Some((score, cand));
                 }
             }

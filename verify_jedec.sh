@@ -32,28 +32,22 @@ BASE_NAME="${VHD_FILE%.*}"
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/verify_jedec.XXXXXX")"
 trap 'rm -rf "${WORK_DIR}"' EXIT
 
-PRS_PATH="${VHD_DIR}/${BASE_NAME}.prs"
+PRS_PATH="${WORK_DIR}/${BASE_NAME}.prs"
+VHD_WORK="${WORK_DIR}/${VHD_FILE}"
 REF_PLA="${WORK_DIR}/${BASE_NAME}_cyp.pla"
 REF_JED="${WORK_DIR}/reference.jed"
 GEN_JED="${WORK_DIR}/generated.jed"
 REF_NORM="${WORK_DIR}/reference.norm"
 GEN_NORM="${WORK_DIR}/generated.norm"
+FIT_WORK="${WORK_DIR}/fit_cwd"
+mkdir -p "${FIT_WORK}"
+cp "${VHD_ABS}" "${VHD_WORK}"
 
 GREEN='\033[0;32m'
 RED='\033[0;31m'
 YELLOW='\033[0;33m'
 CYAN='\033[0;36m'
 NC='\033[0m'
-
-WARP_DIR="${WARP_DIR:-${ROOT_DIR}/galaxy/warp}"
-WARP_BIN="${WARP_BIN:-${WARP_DIR}/bin}"
-
-if ! command -v wine >/dev/null 2>&1 || ! command -v winepath >/dev/null 2>&1; then
-  echo -e "${YELLOW}Aviso: 'wine' / 'winepath' no están instalados en este entorno.${NC}"
-  echo "La verificación E2E contra las herramientas propietarias de Cypress requiere Wine y galaxy/."
-  echo "Puedes ejecutar las pruebas puras en Rust con: cargo test"
-  exit 0
-fi
 
 if [[ ! -f "${WARP_BIN}/vhdlfe.exe" || ! -f "${WARP_BIN}/c37kfit.exe" ]]; then
   echo -e "${YELLOW}Aviso: No se encontraron los binarios propietarios en ${WARP_BIN}.${NC}"
@@ -62,12 +56,12 @@ if [[ ! -f "${WARP_BIN}/vhdlfe.exe" || ! -f "${WARP_BIN}/c37kfit.exe" ]]; then
   exit 0
 fi
 
-echo -e "${CYAN}=== Paso B (Pre-build) & Paso A: Flujo Propietario Cypress ===${NC}"
+echo -e "${CYAN}=== Paso A: Flujo Propietario Cypress (aislado en ${WORK_DIR}) ===${NC}"
 echo "Archivo VHDL: ${VHD_ABS}"
 
-# 1) Ejecutar vhdlfe.exe vía Wine para generar el .prs
+# 1) Ejecutar vhdlfe.exe vía Wine en directorio temporal (NO sobrescribe warp_test/*.prs)
 (
-  cd "${VHD_DIR}"
+  cd "${WORK_DIR}"
   export CYPRESS_DIR
   CYPRESS_DIR="$(winepath -w "${WARP_DIR}")"
   MVK_CONFIG_LOG_LEVEL=0 WINEDEBUG=-all wine "${WARP_BIN}/vhdlfe.exe" -t "${BASE_NAME}" "${VHD_FILE}" </dev/null
@@ -88,13 +82,19 @@ echo -e "${CYAN}=== Paso B: Flujo Rust (prs_parser -> prs_to_pla -> espresso -> 
   fi
 )
 
-# 2) Ejecutar c37kfit.exe vía Wine desde galaxy/warp/bin para generar reference.jed
+# 2) Ejecutar c37kfit.exe vía Wine con CWD temporal para NO contaminar galaxy/warp/bin/
 (
-  cd "${WARP_BIN}"
+  cd "${FIT_WORK}"
+  ln -sf "${WARP_BIN}"/* .
+  export CYPRESS_DIR
+  CYPRESS_DIR="$(winepath -w "${WARP_DIR}")"
   REF_PLA_WIN="$(winepath -w "${REF_PLA}")"
   REF_JED_WIN="$(winepath -w "${REF_JED}")"
   REF_RPT_WIN="$(winepath -w "${WORK_DIR}/reference.rpt")"
-  MVK_CONFIG_LOG_LEVEL=0 WINEDEBUG=-all wine ./c37kfit.exe "${REF_PLA_WIN}" -OUT "${REF_JED_WIN}" -RPT "${REF_RPT_WIN}" </dev/null >/dev/null
+  if ! MVK_CONFIG_LOG_LEVEL=0 WINEDEBUG=-all wine ./c37kfit.exe "${REF_PLA_WIN}" -OUT "${REF_JED_WIN}" -RPT "${REF_RPT_WIN}" </dev/null >"${WORK_DIR}/c37kfit.log" 2>&1; then
+  cat "${WORK_DIR}/c37kfit.log" >&2
+  exit 2
+  fi
 )
 
 if [[ ! -f "${REF_JED}" ]]; then

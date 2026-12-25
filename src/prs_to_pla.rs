@@ -5,7 +5,7 @@
 //! (`pld2pla.cpp`): `.i`, `.o`, `.ilb`, `.ob`, `.phase`, `.p`, `.type f`,
 //! ON-set product cubes, and `.e`, with zero `std::fs` or `unsafe` usage.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::prs_parser::{PrsDocument, PrsField, PrsNode, ResolvedRef};
@@ -97,6 +97,8 @@ pub struct PrsCircuit {
     pub inputs: Vec<String>,
     pub outputs: Vec<String>,
     pub equations: BTreeMap<String, BoolExpr>,
+    /// Clock signal names detected in clocked processes (`rising_edge`/`falling_edge`/`'event`).
+    pub clocks: Vec<String>,
     /// Physical pin assignments extracted from VHDL `pin_numbers` / `PIN_NUMBER` attributes.
     pub pin_assignments: BTreeMap<String, usize>,
 }
@@ -181,7 +183,7 @@ pub fn extract_circuit(doc: &PrsDocument) -> Result<PrsCircuit, PrsToPlaError> {
 
     // Resolve signal aliases (e.g. `count[i] <= cnt[i]` where `cnt[i]` is registered)
     // so registered outputs use their port name (`count[i].d`) and feedback uses `count[i]`.
-    let mut port_bit_set = HashSet::new();
+    let mut port_bit_set = BTreeSet::new();
     for p in &port_infos {
         if let Some(bits) = &p.bits {
             port_bit_set.extend(bits.iter().cloned());
@@ -220,7 +222,7 @@ pub fn extract_circuit(doc: &PrsDocument) -> Result<PrsCircuit, PrsToPlaError> {
 
     // Rename registered outputs to `<name>.d` and collect all referenced input vars.
     let mut assignments = BTreeMap::new();
-    let mut used_vars = HashSet::new();
+    let mut used_vars = BTreeSet::new();
     for (target, expr) in raw_assignments {
         collect_expr_vars(&expr, &mut used_vars);
         if seq.registered.contains(&target) {
@@ -230,7 +232,7 @@ pub fn extract_circuit(doc: &PrsDocument) -> Result<PrsCircuit, PrsToPlaError> {
         }
     }
 
-    let target_set: HashSet<String> = assignments.keys().cloned().collect();
+    let target_set: BTreeSet<String> = assignments.keys().cloned().collect();
     let mut inputs = Vec::new();
     let mut outputs = Vec::new();
     for port in port_infos {
@@ -278,6 +280,7 @@ pub fn extract_circuit(doc: &PrsDocument) -> Result<PrsCircuit, PrsToPlaError> {
         return Err(PrsToPlaError::MissingPorts);
     }
 
+    let clocks: Vec<String> = seq.clocks.into_iter().collect();
     let pin_assignments = extract_pin_assignments(doc);
 
     Ok(PrsCircuit {
@@ -285,80 +288,208 @@ pub fn extract_circuit(doc: &PrsDocument) -> Result<PrsCircuit, PrsToPlaError> {
         inputs,
         outputs,
         equations: assignments,
+        clocks,
         pin_assignments,
     })
 }
 
+/// Normalize a VHDL/PRS signal name for deterministic pin-map matching:
+/// - Trim surrounding whitespace.
+/// - Lowercase ASCII characters (VHDL is case-insensitive).
+/// - Convert VHDL parenthesis indexing `sig(i)` to bracket indexing `sig[i]`.
+pub fn normalize_pin_signal_name(raw: &str) -> String {
+    let trimmed = raw.trim().to_ascii_lowercase();
+    if let Some(open) = trimmed.find('(') {
+        if let Some(close_rel) = trimmed[open + 1..].find(')') {
+            let close = open + 1 + close_rel;
+            let idx = trimmed[open + 1..close].trim();
+            if !idx.is_empty() && idx.chars().all(|c| c.is_ascii_digit()) {
+                let prefix = trimmed[..open].trim_end();
+                let suffix = &trimmed[close + 1..];
+                return format!("{prefix}[{idx}]{suffix}");
+            }
+        }
+    }
+    trimmed
+}
+
+fn is_pin_numbers_attribute(doc: &PrsDocument, attr_fields: &[PrsField]) -> bool {
+    let Some(PrsField::Node(attr_ref)) = attr_fields.first() else {
+        return false;
+    };
+    match doc.resolve(attr_ref.as_ref()) {
+        ResolvedRef::External {
+            source_name,
+            object_id,
+            ..
+        } => {
+            let is_cypress = source_name
+                .map(|s| s.to_ascii_lowercase().contains("cypress"))
+                .unwrap_or(false);
+            is_cypress && object_id == 393
+        }
+        ResolvedRef::Local(node) | ResolvedRef::LocalSubobject { node, .. } => as_object(node)
+            .and_then(|(_, fields)| first_opt_string(fields))
+            .map(|name| {
+                let lower = name.trim().to_ascii_lowercase();
+                lower == "pin_numbers" || lower == "pin_number"
+            })
+            .unwrap_or(false),
+        _ => false,
+    }
+}
+
+/// Parse a Cypress `pin_numbers` specification string into normalized `(signal, pin)` pairs.
+/// Supports:
+/// - Simple pairs: `"a:13 b:10 y:2"`, `"ENT(3):3 sal(0):20"`
+/// - Comma/semicolon separators: `"a:2, b:3; y:23"` and `"a:2,b:3"`
+/// - Bus ranges: `"count(3:0):19,18,17,16"` or `"count[0:3]:2,3,4,5"`
+pub fn parse_pin_numbers_spec(spec: &str, out: &mut BTreeMap<String, usize>) {
+    let unquoted = spec.trim().trim_matches('"').trim();
+    if unquoted.is_empty() {
+        return;
+    }
+
+    for chunk in unquoted.split(|c: char| c.is_whitespace() || c == ';') {
+        let chunk = chunk.trim().trim_matches(',');
+        if chunk.is_empty() {
+            continue;
+        }
+        if parse_range_pin_entry(chunk, out) {
+            continue;
+        }
+        for entry in chunk.split(',') {
+            let entry = entry.trim();
+            if entry.is_empty() {
+                continue;
+            }
+            if let Some((sig, pin_str)) = entry.rsplit_once(':') {
+                let sig_norm = normalize_pin_signal_name(sig);
+                if let Ok(pin) = pin_str.trim().trim_matches('"').parse::<usize>() {
+                    if !sig_norm.is_empty() {
+                        out.insert(sig_norm, pin);
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn parse_range_pin_entry(chunk: &str, out: &mut BTreeMap<String, usize>) -> bool {
+    let (open_ch, close_ch) = if chunk.contains('(') && chunk.contains(')') {
+        ('(', ')')
+    } else if chunk.contains('[') && chunk.contains(']') {
+        ('[', ']')
+    } else {
+        return false;
+    };
+    let Some(open) = chunk.find(open_ch) else {
+        return false;
+    };
+    let Some(close_rel) = chunk[open + 1..].find(close_ch) else {
+        return false;
+    };
+    let close = open + 1 + close_rel;
+    let range_str = &chunk[open + 1..close];
+    let Some((lhs_s, rhs_s)) = range_str.split_once(':') else {
+        return false;
+    };
+    let (Ok(start), Ok(end)) = (lhs_s.trim().parse::<usize>(), rhs_s.trim().parse::<usize>()) else {
+        return false;
+    };
+    let after = chunk[close + 1..].trim();
+    let Some(pins_str) = after.strip_prefix(':') else {
+        return false;
+    };
+    let base = chunk[..open].trim().to_ascii_lowercase();
+    if base.is_empty() {
+        return false;
+    }
+
+    let indices: Vec<usize> = if start <= end {
+        (start..=end).collect()
+    } else {
+        (end..=start).rev().collect()
+    };
+    let pins: Vec<usize> = pins_str
+        .split(',')
+        .filter_map(|p| p.trim().trim_matches('"').parse::<usize>().ok())
+        .collect();
+    if pins.len() != indices.len() {
+        return false;
+    }
+    for (idx, pin) in indices.into_iter().zip(pins) {
+        out.insert(format!("{base}[{idx}]"), pin);
+    }
+    true
+}
+
 /// Extract physical pin assignments from `Dobject_list` / `Attribute` nodes
-/// attached to `Port_syms` (e.g. `"a:13 b:10 y:2"`) or `Variable_symbol` (e.g. `"13"`).
+/// attached to `Port_syms`, `Variable_symbol`, or `Array_variable` (in strict
+/// deterministic `object_id` order).
+///
+/// Only `pin_numbers` / `pin_number` attributes are consumed; other attributes
+/// such as `part_name`, `order_code`, or `pin_avoid` are ignored.
 pub fn extract_pin_assignments(doc: &PrsDocument) -> BTreeMap<String, usize> {
     let mut pins = BTreeMap::new();
 
-    for node in doc.objects.values() {
-        let PrsNode::Object {
-            class_name, fields, ..
-        } = node
-        else {
-            continue;
-        };
-        if class_name != "Port_syms" && class_name != "Variable_symbol" {
-            continue;
-        }
-        let Some(PrsField::OptString(Some(sym_name))) = fields.first() else {
-            continue;
-        };
-        let Some(PrsField::Node(attr_list_node)) = fields.get(4) else {
-            continue;
-        };
-
-        let mut cursor = attr_list_node.as_ref();
-        let mut guard = 0usize;
-        while guard < 128 {
-            guard += 1;
-            let ResolvedRef::Local(PrsNode::Object {
-                class_name: list_cls,
-                fields: list_fields,
-                ..
-            }) = doc.resolve(cursor)
+    for class_filter in ["Port_syms", "Variable_symbol", "Array_variable"] {
+        for node in doc.objects_of_class(class_filter) {
+            let PrsNode::Object {
+                class_name, fields, ..
+            } = node
             else {
-                break;
+                continue;
             };
-            if list_cls != "Dobject_list" {
-                break;
-            }
-            if let Some(PrsField::Node(item_node)) = list_fields.first() {
-                if let ResolvedRef::Local(PrsNode::Object {
-                    class_name: attr_cls,
-                    fields: attr_fields,
+            let Some(PrsField::OptString(Some(sym_name))) = fields.first() else {
+                continue;
+            };
+            let Some(PrsField::Node(attr_list_node)) = fields.get(4) else {
+                continue;
+            };
+
+            let mut cursor = attr_list_node.as_ref();
+            let mut guard = 0usize;
+            while guard < 128 {
+                guard += 1;
+                let ResolvedRef::Local(PrsNode::Object {
+                    class_name: list_cls,
+                    fields: list_fields,
                     ..
-                }) = doc.resolve(item_node.as_ref())
-                {
-                    if attr_cls == "Attribute" {
-                        if let Some(val_str) = extract_attribute_literal(doc, attr_fields) {
-                            let unquoted = val_str.trim().trim_matches('"').trim();
-                            if class_name == "Variable_symbol" {
-                                if let Ok(pin) = unquoted.parse::<usize>() {
-                                    pins.insert(sym_name.clone(), pin);
-                                    continue;
-                                }
-                            }
-                            for token in unquoted.split(|c: char| c.is_whitespace() || c == ',' || c == ';') {
-                                if let Some((sig, pin_str)) = token.split_once(':') {
-                                    let sig = sig.trim();
-                                    if let Ok(pin) = pin_str.trim().parse::<usize>() {
-                                        if !sig.is_empty() {
-                                            pins.insert(sig.to_string(), pin);
+                }) = doc.resolve(cursor)
+                else {
+                    break;
+                };
+                if list_cls != "Dobject_list" {
+                    break;
+                }
+                if let Some(PrsField::Node(item_node)) = list_fields.first() {
+                    if let ResolvedRef::Local(PrsNode::Object {
+                        class_name: attr_cls,
+                        fields: attr_fields,
+                        ..
+                    }) = doc.resolve(item_node.as_ref())
+                    {
+                        if attr_cls == "Attribute" && is_pin_numbers_attribute(doc, attr_fields) {
+                            if let Some(PrsField::Node(val_node)) = attr_fields.get(1) {
+                                if let Some(val_str) = extract_attribute_string(doc, val_node.as_ref(), 0) {
+                                    let unquoted = val_str.trim().trim_matches('"').trim();
+                                    if class_name == "Variable_symbol" {
+                                        if let Ok(pin) = unquoted.parse::<usize>() {
+                                            pins.insert(normalize_pin_signal_name(sym_name), pin);
+                                            continue;
                                         }
                                     }
+                                    parse_pin_numbers_spec(&val_str, &mut pins);
                                 }
                             }
                         }
                     }
                 }
-            }
-            match list_fields.get(1) {
-                Some(PrsField::Node(next)) => cursor = next.as_ref(),
-                _ => break,
+                match list_fields.get(1) {
+                    Some(PrsField::Node(next)) => cursor = next.as_ref(),
+                    _ => break,
+                }
             }
         }
     }
@@ -366,29 +497,98 @@ pub fn extract_pin_assignments(doc: &PrsDocument) -> BTreeMap<String, usize> {
     pins
 }
 
-fn extract_attribute_literal(doc: &PrsDocument, attr_fields: &[PrsField]) -> Option<String> {
-    let PrsField::Node(val_node) = attr_fields.get(1)? else {
+fn extract_attribute_string(doc: &PrsDocument, node: &PrsNode, depth: usize) -> Option<String> {
+    if depth > 32 {
         return None;
-    };
+    }
     let ResolvedRef::Local(PrsNode::Object {
         class_name, fields, ..
-    }) = doc.resolve(val_node.as_ref())
+    }) = doc.resolve(node)
     else {
         return None;
     };
-    if class_name != "Literal_expr" {
-        return None;
-    }
-    fields.iter().rev().find_map(|f| match f {
-        PrsField::OptString(Some(s)) => Some(s.clone()),
+    match class_name.as_str() {
+        "Literal_expr" => {
+            let raw = fields.iter().rev().find_map(|f| match f {
+                PrsField::OptString(Some(s)) => Some(s.clone()),
+                _ => None,
+            })?;
+            Some(strip_outer_quotes(&raw).to_string())
+        }
+        "Binary_expr" => {
+            let lhs = fields.get(3).and_then(|f| match f {
+                PrsField::Node(n) if !matches!(n.as_ref(), PrsNode::Null) => Some(n.as_ref()),
+                _ => None,
+            });
+            let rhs = fields.get(4).and_then(|f| match f {
+                PrsField::Node(n) if !matches!(n.as_ref(), PrsNode::Null) => Some(n.as_ref()),
+                _ => None,
+            });
+            match (lhs, rhs) {
+                (Some(l), Some(r)) => {
+                    let ls = extract_attribute_string(doc, l, depth + 1)?;
+                    let rs = extract_attribute_string(doc, r, depth + 1)?;
+                    Some(format!("{ls}{rs}"))
+                }
+                (Some(inner), None) | (None, Some(inner)) => {
+                    extract_attribute_string(doc, inner, depth + 1)
+                }
+                (None, None) => None,
+            }
+        }
+        "Function_call" => {
+            let op_node = fields.get(2).and_then(|f| match f {
+                PrsField::Node(n) => Some(n.as_ref()),
+                _ => None,
+            })?;
+            let is_concat = match doc.resolve(op_node) {
+                ResolvedRef::Local(n) | ResolvedRef::LocalSubobject { node: n, .. } => {
+                    as_object(n)
+                        .and_then(|(_, f)| first_opt_string(f))
+                        .map(|s| s.trim_matches('"') == "&")
+                        .unwrap_or(false)
+                }
+                _ => false,
+            };
+            if !is_concat {
+                return None;
+            }
+            let args_node = fields.get(3).and_then(|f| match f {
+                PrsField::Node(n) => Some(n.as_ref()),
+                _ => None,
+            })?;
+            let arg_nodes = collect_tree_node_list(doc, args_node).ok()?;
+            let mut combined = String::new();
+            for arg in arg_nodes {
+                combined.push_str(&extract_attribute_string(doc, &arg, depth + 1)?);
+            }
+            Some(combined)
+        }
+        "Aggregate_expr" => {
+            let items = collect_node_list_from_field(doc, fields.get(2)).ok()?;
+            let mut combined = String::new();
+            for item in items {
+                combined.push_str(&extract_attribute_string(doc, &item, depth + 1)?);
+            }
+            Some(combined)
+        }
         _ => None,
-    })
+    }
+}
+
+fn strip_outer_quotes(s: &str) -> &str {
+    let trimmed = s.trim();
+    if trimmed.len() >= 2 && trimmed.starts_with('"') && trimmed.ends_with('"') {
+        &trimmed[1..trimmed.len() - 1]
+    } else {
+        trimmed
+    }
 }
 
 #[derive(Default)]
 struct SeqContext {
-    clocks: HashSet<String>,
-    registered: HashSet<String>,
+    clocks: BTreeSet<String>,
+    registered: BTreeSet<String>,
 }
 
 fn collect_all_vectors(doc: &PrsDocument) -> BTreeMap<String, Vec<String>> {
@@ -430,7 +630,7 @@ fn substitute_vars(expr: BoolExpr, subst: &BTreeMap<String, String>) -> BoolExpr
     }
 }
 
-fn collect_expr_vars(expr: &BoolExpr, out: &mut HashSet<String>) {
+fn collect_expr_vars(expr: &BoolExpr, out: &mut BTreeSet<String>) {
     match expr {
         BoolExpr::Const(_) => {}
         BoolExpr::Var(name) => {
@@ -529,7 +729,7 @@ fn extract_ports(
     let entity_name = first_opt_string(ps_fields).map(str::to_string);
 
     let mut ports = Vec::new();
-    let mut visited_var_names = HashSet::new();
+    let mut visited_var_names = BTreeSet::new();
 
     // Traverse Port_syms -> Scope_symbol -> Field_list -> Scope_symbol -> Variable_symbol / Array_variable.
     for field in ps_fields {
@@ -549,7 +749,7 @@ fn extract_ports(
 fn collect_ports_from_scope(
     doc: &PrsDocument,
     node: &PrsNode,
-    seen: &mut HashSet<String>,
+    seen: &mut BTreeSet<String>,
     out: &mut Vec<PortInfo>,
 ) {
     let Some((class_name, fields)) = as_object(node) else {
@@ -701,7 +901,7 @@ fn collect_assignments(
     seq: &mut SeqContext,
 ) -> Result<BTreeMap<String, BoolExpr>, PrsToPlaError> {
     let mut map = BTreeMap::new();
-    let mut visited_stmts: HashSet<u32> = HashSet::new();
+    let mut visited_stmts: BTreeSet<u32> = BTreeSet::new();
 
     for proc_node in doc.objects_of_class("Process_statement") {
         let Some((_, fields)) = as_object(proc_node) else {
@@ -733,7 +933,7 @@ fn eval_stmt_list(
     seq: &mut SeqContext,
     env: &mut BTreeMap<String, BoolExpr>,
     default_hold: bool,
-    visited_stmts: &mut HashSet<u32>,
+    visited_stmts: &mut BTreeSet<u32>,
 ) -> Result<(), PrsToPlaError> {
     for stmt in stmts {
         let Some(resolved) = resolve_local(doc, stmt) else {
@@ -823,7 +1023,7 @@ fn eval_if_statement(
     seq: &mut SeqContext,
     env: &mut BTreeMap<String, BoolExpr>,
     default_hold: bool,
-    visited_stmts: &mut HashSet<u32>,
+    visited_stmts: &mut BTreeSet<u32>,
 ) -> Result<(), PrsToPlaError> {
     let mut raw_branches: Vec<(Option<PrsNode>, Vec<PrsNode>)> = Vec::new();
 
@@ -938,7 +1138,7 @@ fn eval_if_statement(
         }
     }
 
-    let mut all_targets: HashSet<String> = base_env.keys().cloned().collect();
+    let mut all_targets: BTreeSet<String> = base_env.keys().cloned().collect();
     for (_, b_env) in &branch_envs {
         all_targets.extend(b_env.keys().cloned());
     }
@@ -1074,7 +1274,7 @@ fn eval_case_statement(
     seq: &mut SeqContext,
     env: &mut BTreeMap<String, BoolExpr>,
     default_hold: bool,
-    visited_stmts: &mut HashSet<u32>,
+    visited_stmts: &mut BTreeSet<u32>,
 ) -> Result<(), PrsToPlaError> {
     let sel_node = fields
         .get(1)
@@ -1154,7 +1354,7 @@ fn eval_case_statement(
         alt_results.push((alt_cond, alt_env));
     }
 
-    let mut all_targets: HashSet<String> = base_env.keys().cloned().collect();
+    let mut all_targets: BTreeSet<String> = base_env.keys().cloned().collect();
     for (_, e) in &alt_results {
         all_targets.extend(e.keys().cloned());
     }
@@ -1825,6 +2025,7 @@ mod tests {
                 "y".into(),
                 BoolExpr::Xor(vec![BoolExpr::Var("a".into()), BoolExpr::Var("b".into())]),
             )]),
+            clocks: Vec::new(),
             pin_assignments: BTreeMap::new(),
         };
         let pla_text = circuit_to_pla(&circuit).expect("circuit_to_pla should succeed");
@@ -2027,5 +2228,56 @@ mod tests {
                 "counter mismatch for en={en}, cur={cur:04b}: got={got:04b}, expected={expected:04b}"
             );
         }
+    }
+
+    #[test]
+    fn extracts_gal_native_pin_numbers_and_clocks_deterministically() {
+        let gal_bytes = include_bytes!("../warp_test/gal_native.prs");
+        let doc = PrsDocument::from_bytes(gal_bytes).expect("gal_native.prs should parse");
+        let circuit = extract_circuit(&doc).expect("gal_native circuit should extract");
+        assert_eq!(
+            circuit.pin_assignments,
+            BTreeMap::from([
+                ("a".to_string(), 13),
+                ("b".to_string(), 10),
+                ("y".to_string(), 2),
+            ])
+        );
+        assert!(circuit.clocks.is_empty());
+
+        let dff_bytes = include_bytes!("../warp_test/dff.prs");
+        let dff_doc = PrsDocument::from_bytes(dff_bytes).expect("dff.prs should parse");
+        let dff_circuit = extract_circuit(&dff_doc).expect("dff circuit should extract");
+        assert_eq!(dff_circuit.clocks, vec!["clk".to_string()]);
+
+        let cnt_bytes = include_bytes!("../warp_test/counter.prs");
+        let cnt_doc = PrsDocument::from_bytes(cnt_bytes).expect("counter.prs should parse");
+        let cnt_circuit = extract_circuit(&cnt_doc).expect("counter circuit should extract");
+        assert_eq!(cnt_circuit.clocks, vec!["clk".to_string()]);
+    }
+
+    #[test]
+    fn normalizes_and_parses_vhdl_pin_numbers_specs() {
+        assert_eq!(normalize_pin_signal_name("ENT(3)"), "ent[3]");
+        assert_eq!(normalize_pin_signal_name("  COUNT( 0 )  "), "count[0]");
+        assert_eq!(normalize_pin_signal_name("CLK"), "clk");
+
+        let mut map = BTreeMap::new();
+        parse_pin_numbers_spec(
+            "\"ENT(3):3 ENT(2):4 count(1:0):19,18; a:2,b:5 SAL(0):20\"",
+            &mut map,
+        );
+        assert_eq!(
+            map,
+            BTreeMap::from([
+                ("a".to_string(), 2),
+                ("b".to_string(), 5),
+                ("count[0]".to_string(), 18),
+                ("count[1]".to_string(), 19),
+                ("ent[2]".to_string(), 4),
+                ("ent[3]".to_string(), 3),
+                ("sal[0]".to_string(), 20),
+            ])
+        );
     }
 }

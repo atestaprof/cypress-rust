@@ -1,5 +1,6 @@
 # Sistema Operativo
 .DS_Store
+**/.DS_Store
 
 # Compilación de Rust
 /target/
@@ -9,6 +10,8 @@
 /pkg/
 /dist/
 /student_bundle/
+/student_bundle.zip
+student_bundle*.zip
 
 # Binarios propietarios de Cypress y librerías
 /galaxy/
@@ -21,6 +24,18 @@
 # Archivos de análisis de Ghidra MCP
 /pyghidra_mcp_projects/
 
+# Credenciales, secretos y datos sensibles (salvaguarda global)
+**/credentials.json
+**/client_secret*.json
+**/token*.json
+**/.env*
+*.pem
+*.key
+mcp_config.generated.json
+**/.venv/
+**/notebooks_data/
+**/entregas_descargadas/
+
 # Archivos temporales generados en pruebas (mantiene los .vhd fuente y fixtures .prs)
 /warp_test/*.jed
 /warp_test/*.rpt
@@ -28,11 +43,13 @@
 /warp_test/*.pla
 /warp_test/*.wde
 /warp_test/*.eqn
+/warp_test/*.log
 *.jed
 *.rpt
 *.RPT
 *.pla
 *.wde
 *.eqn
+*.log
 reference.jed
 generated.jed
