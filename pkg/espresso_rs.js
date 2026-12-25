@@ -62,7 +62,7 @@ export function pla_to_eqn_wasm(pla_text) {
 /**
  * Convert a (minimized) Berkeley `.pla` text description into a JESD3-C JEDEC
  * fuse-map string for `device_name` (e.g. `"GAL22V10"`), using an optional JSON
- * pin-mapping object (e.g. `{"clk": 1, "en": 2, "y": 22}`).
+ * pin-mapping object (e.g. `{"clk": 1, "en": 4, "y": 22}`).
  *
  * Exported to WebAssembly via `wasm-bindgen` when compiled with `--features wasm`.
  * @param {string} pla_text
@@ -100,6 +100,54 @@ export function pla_to_jedec_wasm(pla_text, device_name, pin_map_json) {
         return getStringFromWasm0(ptr4, len4);
     } finally {
         wasm.__wbindgen_free(deferred5_0, deferred5_1, 1);
+    }
+}
+
+/**
+ * Compute and validate a deterministic physical pin assignment for `pla_text`
+ * on `device_name`, returning a JSON description of locked, dedicated, feedback,
+ * and auto-assigned pins (or a structured error string).
+ *
+ * Exported to WebAssembly via `wasm-bindgen` when compiled with `--features wasm`.
+ * @param {string} pla_text
+ * @param {string} device_name
+ * @param {string} pin_map_json
+ * @param {string} clocks_json
+ * @returns {string}
+ */
+export function plan_pins_wasm(pla_text, device_name, pin_map_json, clocks_json) {
+    let deferred6_0;
+    let deferred6_1;
+    try {
+        let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3;
+        try {
+            ptr0 = passStringToWasm0(pla_text, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passStringToWasm0(device_name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passStringToWasm0(pin_map_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len2 = WASM_VECTOR_LEN;
+            ptr3 = passStringToWasm0(clocks_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len3 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 1, 1); }
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 1, 1); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.plan_pins_wasm(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
+        var ptr5 = ret[0];
+        var len5 = ret[1];
+        if (ret[3]) {
+            ptr5 = 0; len5 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred6_0 = ptr5;
+        deferred6_1 = len5;
+        return getStringFromWasm0(ptr5, len5);
+    } finally {
+        wasm.__wbindgen_free(deferred6_0, deferred6_1, 1);
     }
 }
 
