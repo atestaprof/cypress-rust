@@ -4,6 +4,127 @@ Reimplementación segura en Rust puro (100% compatible con `wasm32-unknown-unkno
 
 ---
 
+## Arquitectura del Sistema
+
+El siguiente diagrama interactivo muestra la arquitectura real del código versionado en `main` (`v0.2.0`). Todo el pipeline opera de forma **100% determinista** utilizando exclusivamente estructuras ordenadas (`BTreeMap` y `BTreeSet`, cero `HashMap`/`HashSet`), garantizando asignaciones de pines y archivos `.jed` idénticos byte a byte tanto en CLI nativo como en WebAssembly:
+
+```mermaid
+flowchart TB
+    Designer(["Diseñador"]):::toneIndigo
+    PrsFile["Archivo PRS (.prs)"]:::toneIndigo
+    PlaFile["Archivo PLA (.pla)"]:::toneIndigo
+
+    subgraph UI["Interfaces de usuario"]
+        WebUI["www/index.html — SPA WebAssembly y Pin Planner en 2 líneas"]:::toneBlue
+        WasmAPI["src/lib.rs — Puente wasm-bindgen y plan_pins_wasm"]:::toneBlue
+        CliJed["src/bin/generate_jed.rs — CLI nativo PRS a JEDEC"]:::toneBlue
+        CliPrs["src/bin/parse_prs.rs — Inspector CLI de nodos AST"]:::toneBlue
+        DistBuild["build_dist.sh y build_dist.ps1 — Empaquetado estático dist/"]:::toneBlue
+    end
+
+    subgraph Synth["Síntesis de circuito"]
+        PrsParser["src/prs_parser.rs — AST binario PrsDocument en BTreeMap"]:::toneAmber
+        PrsToPla["src/prs_to_pla.rs — BoolExpr, clocks y attribute pin_numbers en BTreeMap/BTreeSet"]:::toneAmber
+    end
+
+    subgraph Min["Minimización PLA"]
+        PlaMod["src/pla.rs — Parser y emisor Berkeley PLA tipos f, fd, fr, fdr"]:::toneMint
+        EspressoMod["src/espresso.rs — Bucle heurístico EXPAND, IRREDUNDANT, REDUCE y MAKE_SPARSE"]:::toneMint
+        CoverMod["src/cover.rs — Álgebra Cover y MvCover: tautología y complemento"]:::toneMint
+        CubeMod["src/cube.rs — Cubos posicionales de 64 bits Cube y MvCube"]:::toneMint
+    end
+
+    subgraph Export["Dispositivo y exportación"]
+        DeviceMod["src/device.rs — Geometría física GAL16V8, GAL22V10 y CY37032VP44"]:::toneRose
+        JedecMod["src/jedec.rs — resolve_pin_placement en 3 pasos, Registered .d + QBAR_REG_FB, PIM y JESD3-C"]:::toneRose
+        EqnMod["src/pla_to_eqn.rs — Formateador de ecuaciones booleanas SOP y .d"]:::toneRose
+    end
+
+    JedFile["Archivo JEDEC (.jed — determinista byte a byte)"]:::toneIndigo
+    SopOut["Ecuaciones SOP (.eqn y .d)"]:::toneIndigo
+
+    %% Entradas del diseñador y archivos fuente
+    Designer -->|"Carga .prs/.pla y ajusta pines"| WebUI
+    Designer -->|"Ejecuta síntesis con --pin-map"| CliJed
+    Designer -->|"Inspecciona objetos raíz"| CliPrs
+    PrsFile -->|"Bytes binarios .prs"| WebUI
+    PrsFile -->|"Bytes binarios .prs"| CliJed
+    PrsFile -->|"Stream binario .prs"| CliPrs
+    PlaFile -->|"Tabla Berkeley .pla"| WebUI
+    DistBuild -->|"Publica index.html, pkg/ y warp_test/test.prs"| WebUI
+
+    %% Orquestación WebAssembly y bucle interactivo del Pin Planner
+    WebUI -->|"Invoca endpoints WASM"| WasmAPI
+    WebUI -->|"plan_pins_wasm: VHDL + pines dedicados + manualPinOverrides"| WasmAPI
+    WasmAPI -->|"PinPlacement validado o JedecError estructurado"| WebUI
+    WasmAPI -->|"parse_prs_summary, prs_to_pla_wasm, prs_pin_map_wasm"| PrsParser
+
+    %% Orquestación CLI nativo
+    CliJed -->|"PrsDocument::from_bytes"| PrsParser
+    CliPrs -->|"PrsParser::read_pobject"| PrsParser
+
+    %% Flujo secuencial completo de datos
+    PrsParser -->|"AST determinista PrsDocument"| PrsToPla
+    PrsToPla -->|"Tabla .pla (.ilb, .ob y salidas registradas .d)"| PlaMod
+    PrsToPla -->|"Metadatos ordenados: clocks y attribute pin_numbers"| WasmAPI
+    PrsToPla -->|"circuit.clocks y pin_assignments"| CliJed
+    PlaFile -->|"Lectura directa .pla"| PlaMod
+    WasmAPI -->|"run_espresso"| PlaMod
+    CliJed -->|"minimize_pla"| PlaMod
+
+    PlaMod -->|"Covers multi-salida ON / DC / OFF"| EspressoMod
+    EspressoMod -->|"Contención, tautología y complemento"| CoverMod
+    CoverMod -->|"Operaciones bit a bit u64"| CubeMod
+
+    %% Salida de minimización hacia ecuaciones y fitter JEDEC
+    EspressoMod -->|"PLA minimizado"| EqnMod
+    EspressoMod -->|"PLA minimizado"| JedecMod
+    WasmAPI -->|"plan_pins_wasm y pla_to_jedec_wasm"| JedecMod
+    WasmAPI -->|"pla_to_eqn_wasm"| EqnMod
+    CliJed -->|"pla_to_jedec_with_clocks"| JedecMod
+    DeviceMod -->|"DeviceConfig, columnas AND, fusibles SYN/AC0/AC1/PTD y canales PIM"| JedecMod
+
+    %% Artefactos finales
+    JedecMod -->|"Mapa de fusibles *L y checksum *C"| JedFile
+    EqnMod -->|"Expresiones SOP legibles"| SopOut
+
+    %% Estilos compatibles con modo claro y oscuro (paleta GitDiagram)
+    classDef toneBlue fill:#dbeafe,stroke:#2563eb,stroke-width:1.5px,color:#0f172a
+    classDef toneAmber fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#0f172a
+    classDef toneMint fill:#d1fae5,stroke:#059669,stroke-width:1.5px,color:#0f172a
+    classDef toneRose fill:#ffe4e6,stroke:#e11d48,stroke-width:1.5px,color:#0f172a
+    classDef toneIndigo fill:#e0e7ff,stroke:#4f46e5,stroke-width:1.5px,color:#0f172a
+
+    %% Enlaces interactivos hacia archivos versionados en main
+    click PrsFile "https://github.com/atestaprof/cypress-rust/blob/main/warp_test/test.prs" "Fixture binario warp_test/test.prs"
+    click WebUI "https://github.com/atestaprof/cypress-rust/blob/main/www/index.html" "Interfaz web y Pin Planner (www/index.html)"
+    click WasmAPI "https://github.com/atestaprof/cypress-rust/blob/main/src/lib.rs" "API pública y puente WASM (src/lib.rs)"
+    click CliJed "https://github.com/atestaprof/cypress-rust/blob/main/src/bin/generate_jed.rs" "CLI generador JEDEC (src/bin/generate_jed.rs)"
+    click CliPrs "https://github.com/atestaprof/cypress-rust/blob/main/src/bin/parse_prs.rs" "CLI inspector AST PRS (src/bin/parse_prs.rs)"
+    click DistBuild "https://github.com/atestaprof/cypress-rust/blob/main/build_dist.sh" "Script de empaquetado estático (build_dist.sh)"
+    click PrsParser "https://github.com/atestaprof/cypress-rust/blob/main/src/prs_parser.rs" "Parser binario PRS (src/prs_parser.rs)"
+    click PrsToPla "https://github.com/atestaprof/cypress-rust/blob/main/src/prs_to_pla.rs" "Síntesis PRS a PLA y atributos VHDL (src/prs_to_pla.rs)"
+    click PlaMod "https://github.com/atestaprof/cypress-rust/blob/main/src/pla.rs" "Parser y formateador Berkeley PLA (src/pla.rs)"
+    click EspressoMod "https://github.com/atestaprof/cypress-rust/blob/main/src/espresso.rs" "Minimizador heurístico Espresso (src/espresso.rs)"
+    click CoverMod "https://github.com/atestaprof/cypress-rust/blob/main/src/cover.rs" "Covers y cálculo de tautología/complemento (src/cover.rs)"
+    click CubeMod "https://github.com/atestaprof/cypress-rust/blob/main/src/cube.rs" "Representación posicional de cubos (src/cube.rs)"
+    click DeviceMod "https://github.com/atestaprof/cypress-rust/blob/main/src/device.rs" "Geometría física de silicio PLD/CPLD (src/device.rs)"
+    click JedecMod "https://github.com/atestaprof/cypress-rust/blob/main/src/jedec.rs" "Planificador en 3 pasos y emisor JESD3-C (src/jedec.rs)"
+    click EqnMod "https://github.com/atestaprof/cypress-rust/blob/main/src/pla_to_eqn.rs" "Conversor PLA a ecuaciones SOP (src/pla_to_eqn.rs)"
+```
+
+| Capa arquitectónica | Módulos principales | Responsabilidad en `v0.2.0` |
+| :--- | :--- | :--- |
+| **Interfaces de usuario** | [`www/index.html`](www/index.html), [`src/lib.rs`](src/lib.rs), [`src/bin/generate_jed.rs`](src/bin/generate_jed.rs), [`src/bin/parse_prs.rs`](src/bin/parse_prs.rs), [`build_dist.sh`](build_dist.sh), [`build_dist.ps1`](build_dist.ps1) | Ejecución local en navegador (WASM + Pin Planner interactivo sin backend), herramientas CLI nativas y empaquetado estático autocontenido en `dist/`. |
+| **Síntesis de circuito** | [`src/prs_parser.rs`](src/prs_parser.rs), [`src/prs_to_pla.rs`](src/prs_to_pla.rs) | Decodificación del AST binario `.prs` en `BTreeMap`, extracción de puertos, ecuaciones combinacionales/secuenciales (`.d`), señales `clocks` y restricciones `attribute pin_numbers`. |
+| **Minimización PLA** | [`src/pla.rs`](src/pla.rs), [`src/espresso.rs`](src/espresso.rs), [`src/cover.rs`](src/cover.rs), [`src/cube.rs`](src/cube.rs) | Parseo/emisión Berkeley `.pla` (`f`, `fd`, `fr`, `fdr`) y minimización heurística conjunta multi-salida sobre cubos posicionales de 64 bits. |
+| **Dispositivo y exportación** | [`src/device.rs`](src/device.rs), [`src/jedec.rs`](src/jedec.rs), [`src/pla_to_eqn.rs`](src/pla_to_eqn.rs) | Asignación determinista de pines en 3 pasos (`resolve_pin_placement`), soporte físico `GAL16V8`/`GAL22V10`/`CY37032VP44` (modo Registered `.d` + `QBAR_REG_FB` y PIM sin colisiones), mapas JESD3-C `.jed` y ecuaciones SOP. |
+
+- **Documentación arquitectónica detallada:** [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md)
+- **Mapa base de referencia:** [https://gitdiagram.com/atestaprof/cypress-rust](https://gitdiagram.com/atestaprof/cypress-rust)
+
+---
+
 ## Arquitectura del Pipeline
 
 ```text
