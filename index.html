@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>espresso-rs · Minimizador PLA en WebAssembly</title>
+  <link rel="stylesheet" href="./vendor/driver.css" />
   <style>
     :root {
       color-scheme: dark light;
@@ -618,6 +619,146 @@
       border-radius: 4px;
       background: var(--surface-elevated);
     }
+
+    /* Driver.js v1.3.1 — Adaptación integral a Tema Oscuro y Claro */
+    .driver-popover.espresso-tour-popover {
+      background-color: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.05rem 1.15rem;
+      min-width: 290px;
+      max-width: 420px;
+      box-shadow: var(--shadow);
+      font-family: var(--font-sans);
+    }
+
+    .driver-popover.espresso-tour-popover * {
+      font-family: var(--font-sans);
+    }
+
+    .driver-popover.espresso-tour-popover code,
+    .driver-popover.espresso-tour-popover kbd {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      padding: 0.1rem 0.36rem;
+      border-radius: 4px;
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      color: var(--info);
+    }
+
+    .driver-popover.espresso-tour-popover .driver-popover-title {
+      background: transparent;
+      border: none;
+      padding: 0 1.8rem 0 0;
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+      line-height: 1.35;
+      color: var(--text);
+    }
+
+    .driver-popover.espresso-tour-popover .driver-popover-description {
+      margin-top: 0.55rem;
+      font-size: 0.875rem;
+      line-height: 1.55;
+      color: var(--text);
+    }
+
+    .driver-popover.espresso-tour-popover .driver-popover-close-btn {
+      top: 0.55rem;
+      right: 0.55rem;
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      color: var(--text-muted);
+      font-size: 1.15rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .driver-popover.espresso-tour-popover .driver-popover-close-btn:hover,
+    .driver-popover.espresso-tour-popover .driver-popover-close-btn:focus {
+      color: var(--text);
+      background: var(--surface-elevated);
+    }
+
+    .driver-popover.espresso-tour-popover .driver-popover-footer {
+      background: transparent;
+      border-top: 1px solid var(--border);
+      padding: 0.75rem 0 0 0;
+      margin-top: 0.9rem;
+      text-align: right;
+      gap: 0.65rem;
+    }
+
+    .driver-popover.espresso-tour-popover .driver-popover-progress-text {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .driver-popover.espresso-tour-popover .driver-popover-navigation-btns {
+      gap: 0.45rem;
+    }
+
+    .driver-popover.espresso-tour-popover .driver-popover-navigation-btns button + button {
+      margin-left: 0;
+    }
+
+    .driver-popover.espresso-tour-popover .driver-popover-footer button {
+      text-shadow: none;
+      font-family: var(--font-sans);
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 0.42rem 0.82rem;
+      border-radius: 7px;
+      transition: filter 0.15s ease, border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .driver-popover.espresso-tour-popover .driver-popover-prev-btn {
+      background-color: var(--surface-elevated);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .driver-popover.espresso-tour-popover .driver-popover-prev-btn:hover,
+    .driver-popover.espresso-tour-popover .driver-popover-prev-btn:focus {
+      background-color: var(--surface-elevated);
+      border-color: var(--text-muted);
+    }
+
+    .driver-popover.espresso-tour-popover .driver-popover-next-btn {
+      background-color: var(--accent);
+      color: #ffffff;
+      border: 1px solid transparent;
+    }
+
+    .driver-popover.espresso-tour-popover .driver-popover-next-btn:hover,
+    .driver-popover.espresso-tour-popover .driver-popover-next-btn:focus {
+      background-color: var(--accent);
+      filter: brightness(1.08);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+
+    .driver-popover.espresso-tour-popover .driver-popover-arrow-side-left.driver-popover-arrow {
+      border-left-color: var(--surface);
+    }
+
+    .driver-popover.espresso-tour-popover .driver-popover-arrow-side-right.driver-popover-arrow {
+      border-right-color: var(--surface);
+    }
+
+    .driver-popover.espresso-tour-popover .driver-popover-arrow-side-top.driver-popover-arrow {
+      border-top-color: var(--surface);
+    }
+
+    .driver-popover.espresso-tour-popover .driver-popover-arrow-side-bottom.driver-popover-arrow {
+      border-bottom-color: var(--surface);
+    }
   </style>
 </head>
 <body>
@@ -632,6 +773,16 @@
           <span class="dot"></span>
           <span id="wasm-status-text">Cargando Wasm…</span>
         </div>
+        <button
+          id="tour-btn"
+          class="secondary"
+          type="button"
+          disabled
+          aria-label="Iniciar guía interactiva paso a paso de espresso-rs"
+          title="Recorrido guiado paso a paso (?tour=1)"
+        >
+          ? Guía rápida
+        </button>
         <button id="theme-btn" class="secondary" type="button" title="Alternar tema claro/oscuro">
           Cambiar tema
         </button>
@@ -703,8 +854,8 @@
       </div>
     </section>
 
-    <section class="editors">
-      <div class="panel">
+    <section id="pla-editors-section" class="editors">
+      <div id="pla-input-panel" class="panel">
         <div class="panel-header">
           <div class="panel-title">Entrada (.pla)</div>
           <span class="panel-meta">Atajo: <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd></span>
@@ -716,7 +867,7 @@
         ></textarea>
       </div>
 
-      <div class="panel">
+      <div id="pla-output-panel" class="panel">
         <div class="panel-header">
           <div class="panel-title">Salida Minimizada (.pla)</div>
           <div style="display: flex; gap: 8px; align-items: center;">
@@ -733,7 +884,7 @@
       </div>
     </section>
 
-    <section class="panel">
+    <section id="eqn-panel" class="panel">
       <div class="panel-header">
         <div class="panel-title">Ecuaciones Lógicas Minimizadas (SOP)</div>
         <button id="copy-eqn-btn" class="secondary" type="button">Copiar ecuaciones</button>
@@ -750,7 +901,7 @@
     <section id="pin-planner-panel" class="panel">
       <div class="panel-header">
         <div class="panel-title">Pin Planner / Mapeo Físico</div>
-        <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+        <div id="device-controls-group" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
           <select id="device-selector" aria-label="Dispositivo objetivo">
             <option value="GAL16V8">Lattice GAL16V8 (20 pines)</option>
             <option value="GAL22V10" selected>Lattice GAL22V10 (24 pines)</option>
@@ -775,6 +926,7 @@
     Ejecutando <code>run_espresso</code>, <code>parse_prs_summary</code>, <code>prs_to_pla_wasm</code>, <code>prs_pin_map_wasm</code>, <code>plan_pins_wasm</code>, <code>pla_to_eqn_wasm</code> y <code>pla_to_jedec_wasm</code> localmente en el navegador vía WebAssembly (cero servidor backend).
   </footer>
 
+  <script src="./vendor/driver.js.iife.js"></script>
   <script type="module">
     import init, {
       run_espresso,
@@ -859,6 +1011,7 @@
     const downloadJedBtn = document.getElementById("download-jed-btn");
     const copyBtn = document.getElementById("copy-btn");
     const copyEqnBtn = document.getElementById("copy-eqn-btn");
+    const tourBtn = document.getElementById("tour-btn");
     const themeBtn = document.getElementById("theme-btn");
     const wasmStatus = document.getElementById("wasm-status");
     const wasmStatusText = document.getElementById("wasm-status-text");
@@ -937,6 +1090,9 @@
     let prsClocks = [];
     let manualPinOverrides = {};
     let lastPlanError = null;
+    // Seguimiento no destructivo de origen en sesión: "initial" | "prs" | "pla"
+    let activeSessionSource = "initial";
+    let activeTour = null;
 
     function normalizeSignalName(sig) {
       const lower = String(sig ?? "").trim().toLowerCase();
@@ -982,8 +1138,12 @@
         prsFileLabel.textContent = pinCount > 0
           ? `Archivo cargado: ${fileName} (${bytes.length} bytes) → .pla generado (${pinCount} pines fijados desde VHDL${clkNote}).`
           : `Archivo cargado: ${fileName} (${bytes.length} bytes) → .pla generado y minimizado automáticamente${clkNote}.`;
+        activeSessionSource = "prs";
         plaInput.value = plaText;
         executeMinimization();
+        if (activeTour && activeTour.isActive()) {
+          requestAnimationFrame(() => activeTour.refresh());
+        }
       } catch (err) {
         vhdlPinMap = {};
         prsClocks = [];
@@ -1006,10 +1166,14 @@
           vhdlPinMap = {};
           prsClocks = [];
           manualPinOverrides = {};
+          activeSessionSource = "pla";
           prsInspector.classList.remove("visible");
           plaInput.value = await file.text();
           prsFileLabel.textContent = `Archivo .pla cargado: ${file.name}`;
           executeMinimization();
+          if (activeTour && activeTour.isActive()) {
+            requestAnimationFrame(() => activeTour.refresh());
+          }
           return;
         }
         if (!lowerName.endsWith(".prs")) {
@@ -1446,9 +1610,17 @@
       vhdlPinMap = {};
       prsClocks = [];
       manualPinOverrides = {};
+      activeSessionSource = "pla";
+      prsInspector.classList.remove("visible");
       plaInput.value = PRESETS[presetSelect.value] ?? "";
       if (!runBtn.disabled) {
         executeMinimization();
+      }
+    });
+
+    plaInput.addEventListener("input", () => {
+      if (activeSessionSource === "initial") {
+        activeSessionSource = "pla";
       }
     });
 
@@ -1557,7 +1729,7 @@
       }
     });
 
-    prsSampleBtn.addEventListener("click", async () => {
+    async function loadSamplePrs() {
       const candidateUrls = ["./warp_test/test.prs", "../warp_test/test.prs"];
       const attempts = [];
       for (const url of candidateUrls) {
@@ -1566,7 +1738,7 @@
           if (resp.ok) {
             const buf = await resp.arrayBuffer();
             processPrsBytes("warp_test/test.prs", new Uint8Array(buf));
-            return;
+            return true;
           }
           attempts.push(`${url} (HTTP ${resp.status})`);
         } catch (err) {
@@ -1575,7 +1747,165 @@
       }
       errorBanner.textContent = `No se pudo cargar warp_test/test.prs: ${attempts.join(" · ")}`;
       errorBanner.classList.add("visible");
+      return false;
+    }
+
+    function waitNextPaint() {
+      return new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      });
+    }
+
+    prsSampleBtn.addEventListener("click", () => {
+      loadSamplePrs();
     });
+
+    function startGuidedTour() {
+      const createDriver = window.driver?.js?.driver;
+      if (typeof createDriver !== "function") {
+        showError(
+          "Guía interactiva no disponible",
+          "No se pudo inicializar Driver.js local (./vendor/driver.js.iife.js)."
+        );
+        return;
+      }
+
+      if (activeTour && activeTour.isActive()) {
+        activeTour.destroy();
+      }
+
+      let isAdvancingStep1 = false;
+
+      const tourObj = createDriver({
+        animate: true,
+        smoothScroll: true,
+        allowClose: true,
+        allowKeyboardControl: true,
+        showProgress: true,
+        progressText: "Paso {{current}} de {{total}}",
+        nextBtnText: "Siguiente &rarr;",
+        prevBtnText: "&larr; Anterior",
+        doneBtnText: "Finalizar",
+        popoverClass: "espresso-tour-popover",
+        stagePadding: 8,
+        stageRadius: 10,
+        steps: [
+          {
+            popover: {
+              title: "Bienvenido a espresso-rs (WebAssembly)",
+              description:
+                "Herramienta EDA 100% local en tu navegador para sintetizar y programar dispositivos PLD/CPLD.<br/>" +
+                "<strong>Flujo:</strong> archivo <code>.prs</code> (desde VHDL) &rarr; minimización Espresso (WASM) &rarr; asignación de pines &rarr; descarga <code>.JED</code> listo para programar.<br/>" +
+                "Navega con los botones o con <kbd>&larr;</kbd> <kbd>&rarr;</kbd> (<kbd>Esc</kbd> para cerrar).",
+              align: "center",
+            },
+          },
+          {
+            element: "#prs-dropzone",
+            popover: {
+              title: "Cargar archivo .prs o .pla",
+              description:
+                "El archivo binario <code>.prs</code> se genera a partir de tu código VHDL (con <code>vhd2prs</code>) y puedes arrastrarlo aquí o elegirlo con <strong>Seleccionar .prs / .pla</strong>.<br/>" +
+                "Si avanzas sin haber cargado un diseño propio, se abrirá automáticamente el ejemplo <code>warp_test/test.prs</code> sin sobrescribir trabajo previo.",
+              side: "bottom",
+              align: "start",
+              onNextClick: async () => {
+                if (isAdvancingStep1) return;
+                isAdvancingStep1 = true;
+                try {
+                  if (activeSessionSource === "initial") {
+                    await loadSamplePrs();
+                    await waitNextPaint();
+                  }
+                  if (prsInspector.classList.contains("visible")) {
+                    tourObj.moveNext();
+                  } else {
+                    tourObj.moveTo(3);
+                  }
+                } finally {
+                  isAdvancingStep1 = false;
+                }
+              },
+            },
+          },
+          {
+            element: "#prs-inspector",
+            popover: {
+              title: "Inspección AST (.prs)",
+              description:
+                "Aquí se verifican automáticamente la entidad VHDL, los puertos de entrada (<code>.ilb</code>), puertos de salida (<code>.ob</code>), señales de reloj detectadas (<code>CLK</code>) y las ecuaciones booleanas extraídas del diseño.",
+              side: "bottom",
+              align: "start",
+            },
+          },
+          {
+            element: "#pla-editors-section",
+            popover: {
+              title: "Entrada .pla y Minimización Espresso (WASM)",
+              description:
+                "Revisa o edita la tabla Berkeley <code>.pla</code> y pulsa <strong>Minimizar con Espresso (Wasm)</strong> (o <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd>). " +
+                "La minimización heurística multi-salida corre localmente en tu navegador vía WebAssembly, sin enviar datos a ningún servidor.",
+              side: "top",
+              align: "center",
+              onPrevClick: () => {
+                if (prsInspector.classList.contains("visible")) {
+                  tourObj.movePrevious();
+                } else {
+                  tourObj.moveTo(1);
+                }
+              },
+            },
+          },
+          {
+            element: "#eqn-panel",
+            popover: {
+              title: "Ecuaciones Lógicas Minimizadas (SOP)",
+              description:
+                "Consulta las expresiones booleanas simplificadas en suma de productos (tanto combinacionales como secuenciales <code>.d</code>) y usa <strong>Copiar ecuaciones</strong> para documentar directamente tus reportes de práctica.",
+              side: "top",
+              align: "start",
+            },
+          },
+          {
+            element: "#device-controls-group",
+            popover: {
+              title: "Selección de Dispositivo Físico",
+              description:
+                "Elige el chip objetivo (<code>GAL16V8</code>, <code>GAL22V10</code> o <code>CY37032</code>) y observa el modo de operación (<code>Combinational</code> / <code>Registered</code>). " +
+                "Cada arquitectura valida sus propios límites físicos de pines, macroceldas y términos producto (<code>PTs</code>).",
+              side: "top",
+              align: "end",
+            },
+          },
+          {
+            element: "#pin-planner-panel",
+            popover: {
+              title: "Pin Planner Determinista",
+              description:
+                "Audita o ajusta cada pin físico identificando sus badges: <code>🔒 VHDL</code> (fijo desde código), <code>⚡ CLK</code> (reloj dedicado), <code>🔗 FB</code> / <code>D-FF</code> (retroalimentación), <code>✋ Manual</code> (ajustado por el usuario) y <code>Auto</code>. " +
+                "El motor bloquea asignaciones ilegales antes de generar fusibles y puedes revertir cambios con <strong>Restaurar pines automáticos</strong>.",
+              side: "top",
+              align: "center",
+            },
+          },
+          {
+            element: "#download-jed-btn",
+            popover: {
+              title: "Generación y Descarga del .JED",
+              description:
+                "Pulsa <strong>Descargar .JED</strong> para exportar el archivo JEDEC (JESD3-C) 100% determinista, con su matriz exacta de fusibles (<code>*L</code>) y checksum verificado (<code>*C</code>), listo para cargar en el programador de hardware.",
+              side: "bottom",
+              align: "end",
+            },
+          },
+        ],
+      });
+
+      activeTour = tourObj;
+      tourObj.drive();
+    }
+
+    tourBtn.addEventListener("click", startGuidedTour);
 
     // Carga inicial del preset seleccionado
     plaInput.value = PRESETS[presetSelect.value];
@@ -1587,7 +1917,12 @@
       runBtn.disabled = false;
       prsPickBtn.disabled = false;
       prsSampleBtn.disabled = false;
+      tourBtn.disabled = false;
       executeMinimization();
+
+      if (new URLSearchParams(window.location.search).get("tour") === "1") {
+        requestAnimationFrame(() => startGuidedTour());
+      }
     } catch (err) {
       wasmStatus.classList.add("error");
       wasmStatusText.textContent = "Error cargando Wasm";
