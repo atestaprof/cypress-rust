@@ -6,9 +6,13 @@
 /target/
 **/*.rs.bk
 
-# Artefactos de WebAssembly, Producción y Paquete Estudiantil
+# Artefactos de WebAssembly, Producción, Medios Temporales y Paquete Estudiantil
 /pkg/
 /dist/
+/.venv_media/
+**/.venv_media/
+/tmp_media/
+**/tmp_media/
 /student_bundle/
 /student_bundle.zip
 student_bundle*.zip

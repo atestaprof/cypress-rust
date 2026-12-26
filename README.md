@@ -121,7 +121,20 @@ flowchart TB
 | **Dispositivo y exportación** | [`src/device.rs`](src/device.rs), [`src/jedec.rs`](src/jedec.rs), [`src/pla_to_eqn.rs`](src/pla_to_eqn.rs) | Asignación determinista de pines en 3 pasos (`resolve_pin_placement`), soporte físico `GAL16V8`/`GAL22V10`/`CY37032VP44` (modo Registered `.d` + `QBAR_REG_FB` y PIM sin colisiones), mapas JESD3-C `.jed` y ecuaciones SOP. |
 
 - **Documentación arquitectónica detallada:** [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md)
+- **Manual de usuario paso a paso:** [`docs/MANUAL_USUARIO.md`](docs/MANUAL_USUARIO.md)
 - **Mapa base de referencia:** [https://gitdiagram.com/atestaprof/cypress-rust](https://gitdiagram.com/atestaprof/cypress-rust)
+
+---
+
+## Interfaz Web Interactiva y Guía Rápida (100% Offline)
+
+Puedes utilizar la herramienta directamente en tu navegador sin instalar nada, o iniciar el **recorrido guiado paso a paso** (construido con **Driver.js** vendoreado localmente, funcional incluso sin internet una vez cargado o servido desde `dist/`):
+
+- **Aplicación en vivo:** [https://atestaprof.github.io/cypress-rust/](https://atestaprof.github.io/cypress-rust/)
+- **Iniciar con tour interactivo (`? Guía rápida`):** [https://atestaprof.github.io/cypress-rust/?tour=1](https://atestaprof.github.io/cypress-rust/?tour=1)
+- **Manual ilustrado paso a paso:** [`docs/MANUAL_USUARIO.md`](docs/MANUAL_USUARIO.md)
+
+![Demostración del flujo completo en espresso-rs: .prs → Espresso WASM → Pin Planner → .JED](docs/assets/demo_flujo_jed.gif)
 
 ---
 
@@ -441,6 +454,8 @@ sudo apt update
 - **Planificador de pines en 3 pasos y pines dedicados:** Extracción completa de `attribute pin_numbers` (soporte para concatenación `&`, rangos de buses y normalización `sig(i)` $\rightarrow$ `sig[i]`), validación estricta de pines dedicados (`CLK`, `/OE`, `VCC`/`GND`, entradas puras vs. macroceldas I/O) y reporte de errores estructurados en Rust/WASM (`plan_pins_wasm`).
 - **Correcciones a nivel de silicio (`GAL16V8`, `GAL22V10`, `CY37032`):** Intercalado real de columnas AND, direcciones exactas de fusibles `SYN`/`AC0`/`AC1`/`PTD`, soporte de modo Registered (`.d`) con retroalimentación `QBAR_REG_FB`, y enrutador PIM sin colisiones para `CY37032VP44` (paridad bit-perfect en checksum contra `c37kfit.exe`).
 - **Interfaz WebAssembly (`www/index.html`):** Nuevo Pin Planner con layout en dos líneas (sin truncado de nombres de buses largos ni capacidad de PTs), badges visuales (`🔒 VHDL`, `✋ Manual`, `⚡ CLK`, `🔗 FB`, `D-FF`, `Auto`), botón *Restaurar pines automáticos* y carga resiliente de `warp_test/test.prs` tanto en `dist/` (GitHub Pages) como en `./serve.sh`.
+- **Tour interactivo guiado 100% offline (`www/vendor/`, `?tour=1`):** Recorrido paso a paso en español integrado con **Driver.js `v1.3.1`** vendoreado localmente (`driver.css` y `driver.js.iife.js`), disparable desde el botón **`? Guía rápida`** o compartiendo la URL `?tour=1`, adaptado a temas claro/oscuro y con carga inteligente no destructiva de `warp_test/test.prs`.
+- **Documentación técnica y manual multimedia reproducible:** Diagrama de arquitectura Mermaid interactivo ([`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md)), manual de usuario ilustrado ([`docs/MANUAL_USUARIO.md`](docs/MANUAL_USUARIO.md)) y generador automatizado offline con Playwright + Pillow + FFmpeg ([`scripts/record_manual.py`](scripts/record_manual.py)).
 - **Calidad y empaquetado:** 51 pruebas unitarias y de integración en verde (`cargo test`), 0 warnings en `cargo clippy` (nativo y `wasm32-unknown-unknown`) y blindaje de scripts (`build_dist.sh`, `build_dist.ps1`, `build_student_bundle.sh`, `serve.sh`, `verify_jedec.sh`).
 
 ### `v0.1.0` — Lanzamiento Inicial

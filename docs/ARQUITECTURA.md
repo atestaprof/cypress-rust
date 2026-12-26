@@ -173,7 +173,14 @@ El despliegue web no requiere servidor de aplicaciones ni compilación en tiempo
 
 - **Scripts multiplataforma ([`build_dist.sh`](../build_dist.sh) y [`build_dist.ps1`](../build_dist.ps1)):**
   1. Compilan el crate hacia `wasm32-unknown-unknown` en perfil `--release` (`opt-level = "s"`, `lto = true`) mediante `wasm-pack build --target web --release -- --features wasm`.
-  2. Construyen un directorio limpio `dist/` copiando únicamente la interfaz estática (`www/index.html`), los artefactos WebAssembly (`dist/pkg/espresso_rs.js` y `dist/pkg/espresso_rs_bg.wasm`) y el fixture binario de prueba (`dist/warp_test/test.prs`).
-  3. Reescriben la ruta del módulo ES (`../pkg/espresso_rs.js` $\rightarrow$ `./pkg/espresso_rs.js`) en `dist/index.html` para que el sitio funcione desde cualquier ruta raíz o subdirectorio (como GitHub Pages en la rama `gh-pages`).
+  2. Construyen un directorio limpio `dist/` (eliminando cualquier `.DS_Store`) y reescriben la ruta del módulo ES (`../pkg/espresso_rs.js` $\rightarrow$ `./pkg/espresso_rs.js`) en `dist/index.html`.
+  3. El árbol estático publicado en la rama **`gh-pages`** consta exactamente de **7 archivos** 100% autocontenidos y funcionales offline:
+     - `.nojekyll` (desactiva procesamiento Jekyll en GitHub Pages)
+     - `index.html` (interfaz SPA, Pin Planner y tour guiado `?tour=1`)
+     - `pkg/espresso_rs.js` (puente JS generado por `wasm-bindgen`)
+     - `pkg/espresso_rs_bg.wasm` (motor Rust compilado a WebAssembly)
+     - `vendor/driver.css` (hoja de estilos local de Driver.js `v1.3.1`)
+     - `vendor/driver.js.iife.js` (motor local del recorrido interactivo `? Guía rápida`)
+     - `warp_test/test.prs` (fixture binario de demostración inmediata)
 - **Carga resiliente de `warp_test/test.prs` con fallback:**
-  En [`www/index.html`](../www/index.html), el botón de ejemplo consulta primero `./warp_test/test.prs` (resuelto directamente cuando se sirve `dist/` localmente o desde GitHub Pages) y, si recibe un estado HTTP no exitoso, aplica fallback automático hacia `../warp_test/test.prs` (resuelto cuando se sirve la raíz del repositorio en modo desarrollo con [`serve.sh`](../serve.sh)).
+  En [`www/index.html`](../www/index.html), tanto el botón de ejemplo como la carga automática no destructiva del tour guiado consultan primero `./warp_test/test.prs` (resuelto directamente cuando se sirve `dist/` localmente o desde GitHub Pages) y, si reciben un estado HTTP no exitoso, aplican fallback automático hacia `../warp_test/test.prs` (resuelto cuando se sirve la raíz del repositorio en modo desarrollo con [`serve.sh`](../serve.sh)).

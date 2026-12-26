@@ -38,6 +38,7 @@ fi
 IEEE_SRC="$(resolve_src "lib/ieee" "galaxy/warp/lib/ieee")"
 COMMON_SRC="$(resolve_src "lib/common" "galaxy/warp/lib/common")"
 EXAMPLE_SRC="${ROOT_DIR}/warp_test/gal_native.vhd"
+COUNTER_SRC="${ROOT_DIR}/warp_test/counter.vhd"
 
 if [[ ! -f "${EXAMPLE_SRC}" ]]; then
   echo "Error: No se encontró ${EXAMPLE_SRC}" >&2
@@ -59,6 +60,9 @@ fi
 cp -R "${IEEE_SRC}" "${OUT_DIR}/lib/ieee"
 cp -R "${COMMON_SRC}" "${OUT_DIR}/lib/common"
 cp "${EXAMPLE_SRC}" "${OUT_DIR}/ejemplo_compuerta.vhd"
+if [[ -f "${COUNTER_SRC}" ]]; then
+  cp "${COUNTER_SRC}" "${OUT_DIR}/ejemplo_contador.vhd"
+fi
 chmod -R u+rwX,go+rX "${OUT_DIR}"
 
 # Limpiar .DS_Store si existiera
@@ -99,6 +103,7 @@ echo.
 if "%ERR%"=="0" (
     echo [OK] Archivo generado: "%~dpn1.prs"
     echo      Ya puedes arrastrarlo a https://atestaprof.github.io/cypress-rust/
+    echo      Guia interactiva paso a paso: https://atestaprof.github.io/cypress-rust/?tour=1
 ) else (
     echo [ERROR] vhdlfe.exe termino con codigo de error %ERR%.
 )
@@ -155,6 +160,7 @@ PRS_OUT="${VHD_DIR}/${BASE_NAME}.prs"
 if [[ -f "${PRS_OUT}" ]]; then
   echo "✔ Generado: ${PRS_OUT}"
   echo "  Ya puedes arrastrarlo a https://atestaprof.github.io/cypress-rust/"
+  echo "  Guía interactiva paso a paso: https://atestaprof.github.io/cypress-rust/?tour=1"
 else
   echo "Error: vhdlfe.exe no generó ${PRS_OUT}" >&2
   exit 1
@@ -165,6 +171,7 @@ chmod +x "${OUT_DIR}/vhd2prs.sh"
 cat > "${OUT_DIR}/LEEME_ESTUDIANTES.txt" <<'TXT'
 ====================================================================
   vhd2prs Portable - Compilador VHDL -> .PRS para GAL / CY37032
+  Compatible con espresso-rs v0.2.0 (WebAssembly + Pin Planner)
 ====================================================================
 
 Este paquete portátil permite convertir tus archivos VHDL (.vhd) al
@@ -172,14 +179,17 @@ formato binario .prs sin instalar toda la suite Cypress Warp.
 
 FLUJO DE TRABAJO EN 3 PASOS:
 
-1. Escribe tu diseño VHDL con asignación de pines nativa:
+1. Escribe tu diseño VHDL (combinacional o secuencial):
    Incluye las librerías estándar y de Cypress al inicio de tu archivo:
      library ieee;
      use ieee.std_logic_1164.all;
      use work.cypress.all;
 
-   Declara los pines físicos usando `attribute pin_numbers` (revisa el
-   archivo incluido `ejemplo_compuerta.vhd` como plantilla).
+   Opcionalmente fija pines físicos usando `attribute pin_numbers` (en
+   v0.2.0 se soportan señales simples, rangos de buses `std_logic_vector`
+   y concatenación de cadenas con `&`). Revisa las plantillas incluidas:
+     - `ejemplo_compuerta.vhd` (combinacional con `attribute pin_numbers`)
+     - `ejemplo_contador.vhd`  (secuencial registrado con `rising_edge`)
 
 2. Convierte el .vhd a .prs:
    - En Windows:
@@ -190,11 +200,16 @@ FLUJO DE TRABAJO EN 3 PASOS:
 
    Esto generará `<tu_diseno>.prs` en la misma carpeta de tu `.vhd`.
 
-3. Sintetiza y descarga tu JEDEC en la web:
-   Abre https://atestaprof.github.io/cypress-rust/ en tu navegador,
-   arrastra el archivo `.prs` generado, selecciona tu chip objetivo
-   (GAL16V8, GAL22V10 o CY37032) y descarga tu archivo `.jed` listo
-   para programar.
+3. Sintetiza, asigna pines y descarga tu JEDEC en la web (v0.2.0):
+   - Aplicación web:
+     https://atestaprof.github.io/cypress-rust/
+   - Guía interactiva paso a paso (o botón `? Guía rápida`, 100% offline):
+     https://atestaprof.github.io/cypress-rust/?tour=1
+
+   Arrastra tu archivo `.prs`, elige tu dispositivo objetivo (`GAL16V8`,
+   `GAL22V10` o `CY37032`), verifica o ajusta los pines en el Pin Planner
+   determinista (modo Combinational o Registered con pares CLK / FB / D-FF)
+   y pulsa `Descargar .JED` para obtener el archivo listo para programar.
 TXT
 
 echo "[4/4] Comprimiendo ${ZIP_PATH}..."
