@@ -3,794 +3,114 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>espresso-rs · Minimizador PLA en WebAssembly</title>
+  <title>WarpPLD Studio · Síntesis Espresso &amp; PLD en WebAssembly</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2322c55e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='5' width='14' height='14' rx='3' fill='%230b0f17'/%3E%3Cpath d='M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M19 9h4M19 15h4'/%3E%3C/svg%3E" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("warppld_theme");
+        if (saved === "dark" || saved === "light" || saved === "reading") {
+          document.documentElement.setAttribute("data-theme", saved);
+        }
+      } catch (_) {}
+    })();
+  </script>
   <link rel="stylesheet" href="./vendor/driver.css" />
-  <style>
-    :root {
-      color-scheme: dark light;
-      --bg: #0d1117;
-      --surface: #161b22;
-      --surface-elevated: #1c2129;
-      --border: #30363d;
-      --text: #e6edf3;
-      --text-muted: #8b949e;
-      --accent: #3fb950;
-      --accent-hover: #4ac95c;
-      --accent-glow: rgba(63, 185, 80, 0.22);
-      --info: #58a6ff;
-      --info-bg: rgba(88, 166, 255, 0.12);
-      --danger: #f85149;
-      --danger-bg: rgba(248, 81, 73, 0.12);
-      --code-bg: #090d13;
-      --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
-      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
-      --font-mono: "SFMono-Regular", ui-monospace, Menlo, Monaco, Consolas, monospace;
-    }
-
-    [data-theme="light"] {
-      --bg: #f6f8fa;
-      --surface: #ffffff;
-      --surface-elevated: #f0f3f6;
-      --border: #d0d7de;
-      --text: #1f2328;
-      --text-muted: #59636e;
-      --accent: #1a7f37;
-      --accent-hover: #218bff;
-      --accent-glow: rgba(26, 127, 55, 0.18);
-      --info: #0969da;
-      --info-bg: rgba(9, 105, 218, 0.1);
-      --danger: #cf222e;
-      --danger-bg: rgba(207, 34, 46, 0.1);
-      --code-bg: #f8fafc;
-      --shadow: 0 8px 24px rgba(31, 35, 40, 0.08);
-    }
-
-    * {
-      box-sizing: border-box;
-    }
-
-    body {
-      margin: 0;
-      min-height: 100vh;
-      background: var(--bg);
-      color: var(--text);
-      font-family: var(--font-sans);
-      line-height: 1.5;
-      display: flex;
-      flex-direction: column;
-    }
-
-    header {
-      border-bottom: 1px solid var(--border);
-      background: var(--surface);
-      padding: 1rem 1.5rem;
-    }
-
-    .header-inner {
-      max-width: 1280px;
-      margin: 0 auto;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 1rem;
-    }
-
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-    }
-
-    .brand h1 {
-      margin: 0;
-      font-size: 1.2rem;
-      font-weight: 700;
-      letter-spacing: -0.01em;
-    }
-
-    .brand span.subtitle {
-      color: var(--text-muted);
-      font-size: 0.875rem;
-    }
-
-    .header-controls {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-    }
-
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.4rem;
-      padding: 0.25rem 0.65rem;
-      border-radius: 999px;
-      font-size: 0.78rem;
-      font-weight: 600;
-      border: 1px solid var(--border);
-      background: var(--surface-elevated);
-      color: var(--text-muted);
-    }
-
-    .badge.ready {
-      color: var(--accent);
-      border-color: rgba(63, 185, 80, 0.4);
-      background: rgba(63, 185, 80, 0.1);
-    }
-
-    .badge.error {
-      color: var(--danger);
-      border-color: rgba(248, 81, 73, 0.4);
-      background: var(--danger-bg);
-    }
-
-    .dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: currentColor;
-    }
-
-    main {
-      flex: 1;
-      width: 100%;
-      max-width: 1280px;
-      margin: 0 auto;
-      padding: 1.5rem;
-      display: flex;
-      flex-direction: column;
-      gap: 1.25rem;
-    }
-
-    .toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 1rem;
-      padding: 0.9rem 1.1rem;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      box-shadow: var(--shadow);
-    }
-
-    .toolbar-group {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.75rem;
-    }
-
-    label.inline-label {
-      font-size: 0.85rem;
-      font-weight: 600;
-      color: var(--text-muted);
-    }
-
-    select,
-    button.secondary {
-      background: var(--surface-elevated);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 0.5rem 0.8rem;
-      font-size: 0.875rem;
-      font-family: inherit;
-      cursor: pointer;
-      transition: border-color 0.15s ease, background 0.15s ease;
-    }
-
-    select:hover,
-    button.secondary:hover {
-      border-color: var(--text-muted);
-    }
-
-    button.primary {
-      background: var(--accent);
-      color: #ffffff;
-      border: none;
-      border-radius: 8px;
-      padding: 0.6rem 1.15rem;
-      font-size: 0.9rem;
-      font-weight: 600;
-      font-family: inherit;
-      cursor: pointer;
-      box-shadow: 0 0 0 0 var(--accent-glow);
-      transition: transform 0.1s ease, filter 0.15s ease, box-shadow 0.15s ease;
-    }
-
-    button.primary:hover:not(:disabled) {
-      filter: brightness(1.08);
-      box-shadow: 0 0 0 4px var(--accent-glow);
-    }
-
-    button.primary:active:not(:disabled) {
-      transform: translateY(1px);
-    }
-
-    button:disabled {
-      opacity: 0.55;
-      cursor: not-allowed;
-    }
-
-    .metrics {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.6rem;
-    }
-
-    .metric-pill {
-      padding: 0.35rem 0.75rem;
-      border-radius: 8px;
-      font-family: var(--font-mono);
-      font-size: 0.8rem;
-      background: var(--info-bg);
-      color: var(--info);
-      border: 1px solid rgba(88, 166, 255, 0.28);
-    }
-
-    .error-banner {
-      display: none;
-      padding: 0.85rem 1.05rem;
-      border-radius: 10px;
-      background: var(--danger-bg);
-      border: 1px solid var(--danger);
-      border-left: 4px solid var(--danger);
-      color: var(--danger);
-      font-family: var(--font-mono);
-      font-size: 0.85rem;
-      line-height: 1.45;
-      white-space: pre-wrap;
-    }
-
-    #download-jed-btn {
-      background: var(--info);
-      color: #ffffff;
-    }
-
-    #download-jed-btn:hover:not(:disabled) {
-      box-shadow: 0 0 0 4px var(--info-bg);
-    }
-
-    .panel:focus-within {
-      border-color: var(--info);
-    }
-
-    .pin-planner-body {
-      padding: 1rem;
-      background: var(--code-bg);
-      display: flex;
-      flex-direction: column;
-      gap: 0.9rem;
-    }
-
-    .pin-planner-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
-      gap: 1rem;
-    }
-
-    .pin-group {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 0.85rem;
-      display: flex;
-      flex-direction: column;
-      gap: 0.6rem;
-      min-width: 0;
-    }
-
-    .pin-group h3 {
-      margin: 0;
-      font-size: 0.78rem;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--text-muted);
-    }
-
-    .pin-row {
-      display: flex;
-      flex-direction: column;
-      align-items: stretch;
-      gap: 0.45rem;
-      padding: 0.5rem 0.65rem;
-      border-radius: 6px;
-      background: var(--surface-elevated);
-      border: 1px solid var(--border);
-    }
-
-    .pin-sig-wrap {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.35rem 0.5rem;
-      min-width: 0;
-      width: 100%;
-    }
-
-    .pin-sig-name {
-      font-family: var(--font-mono);
-      font-size: 0.86rem;
-      font-weight: 600;
-      line-height: 1.3;
-      word-break: break-word;
-      overflow-wrap: anywhere;
-    }
-
-    .pin-badges-wrap {
-      display: inline-flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.35rem;
-    }
-
-    .pin-vhdl-badge {
-      font-family: var(--font-mono);
-      font-size: 0.68rem;
-      font-weight: 600;
-      padding: 0.12rem 0.42rem;
-      border-radius: 999px;
-      background: rgba(63, 185, 80, 0.16);
-      border: 1px solid rgba(63, 185, 80, 0.55);
-      color: #3fb950;
-      white-space: nowrap;
-    }
-
-    [data-theme="light"] .pin-vhdl-badge {
-      color: #1a7f37;
-      background: rgba(26, 127, 55, 0.12);
-      border-color: rgba(26, 127, 55, 0.45);
-    }
-
-    .pin-badge-manual {
-      background: rgba(88, 166, 255, 0.14);
-      border-color: rgba(88, 166, 255, 0.55);
-      color: var(--info);
-    }
-
-    .pin-badge-ded {
-      background: rgba(210, 153, 34, 0.18);
-      border-color: rgba(210, 153, 34, 0.6);
-      color: #e3b341;
-    }
-
-    [data-theme="light"] .pin-badge-ded {
-      color: #9a6700;
-    }
-
-    .pin-badge-fb {
-      background: rgba(188, 140, 255, 0.16);
-      border-color: rgba(188, 140, 255, 0.5);
-      color: #d2a8ff;
-    }
-
-    [data-theme="light"] .pin-badge-fb {
-      color: #6639ba;
-    }
-
-    .pin-badge-auto {
-      background: var(--surface);
-      border-color: var(--border);
-      color: var(--text-muted);
-    }
-
-    .pin-row.pin-vhdl-locked {
-      border-color: rgba(63, 185, 80, 0.5);
-    }
-
-    .pin-row.pin-manual-locked {
-      border-color: rgba(88, 166, 255, 0.5);
-    }
-
-    .pin-row.pin-error-row {
-      border-color: var(--danger);
-      background: var(--danger-bg);
-    }
-
-    .pin-row select {
-      width: 100%;
-      max-width: 100%;
-      min-width: 0;
-      font-family: var(--font-mono);
-      font-size: 0.82rem;
-      padding: 0.38rem 0.55rem;
-    }
-
-    .pin-warning {
-      display: none;
-      padding: 0.7rem 0.95rem;
-      border-radius: 8px;
-      background: rgba(210, 153, 34, 0.14);
-      border: 1px solid #d29922;
-      border-left: 4px solid #d29922;
-      color: #e3b341;
-      font-family: var(--font-mono);
-      font-size: 0.82rem;
-      line-height: 1.45;
-      white-space: pre-wrap;
-    }
-
-    [data-theme="light"] .pin-warning {
-      color: #9a6700;
-      background: rgba(210, 153, 34, 0.12);
-    }
-
-    .pin-warning.visible {
-      display: block;
-    }
-
-    .error-banner.visible {
-      display: block;
-    }
-
-    .prs-dropzone {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 1rem;
-      padding: 0.9rem 1.15rem;
-      background: var(--surface);
-      border: 2px dashed var(--border);
-      border-radius: 12px;
-      transition: border-color 0.15s ease, background 0.15s ease;
-    }
-
-    .prs-dropzone.dragover {
-      border-color: var(--accent);
-      background: rgba(63, 185, 80, 0.08);
-    }
-
-    .prs-dropzone-info {
-      display: flex;
-      flex-direction: column;
-      gap: 0.2rem;
-    }
-
-    .prs-dropzone-title {
-      font-size: 0.92rem;
-      font-weight: 600;
-    }
-
-    .prs-dropzone-sub {
-      font-size: 0.8rem;
-      color: var(--text-muted);
-    }
-
-    .prs-inspector {
-      display: none;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      overflow: hidden;
-      box-shadow: var(--shadow);
-    }
-
-    .prs-inspector.visible {
-      display: block;
-    }
-
-    .prs-inspector-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: 1rem;
-      padding: 1rem;
-      background: var(--code-bg);
-    }
-
-    .prs-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 0.75rem 0.9rem;
-    }
-
-    .prs-card h3 {
-      margin: 0 0 0.5rem 0;
-      font-size: 0.78rem;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--text-muted);
-    }
-
-    .prs-chip-list {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.4rem;
-    }
-
-    .prs-chip {
-      font-family: var(--font-mono);
-      font-size: 0.8rem;
-      padding: 0.18rem 0.5rem;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-      background: var(--surface-elevated);
-    }
-
-    .prs-chip.in {
-      border-color: rgba(88, 166, 255, 0.4);
-      color: var(--info);
-      background: var(--info-bg);
-    }
-
-    .prs-chip.out {
-      border-color: rgba(63, 185, 80, 0.4);
-      color: var(--accent);
-      background: rgba(63, 185, 80, 0.1);
-    }
-
-    .prs-eq-list {
-      margin: 0;
-      padding: 0;
-      list-style: none;
-      font-family: var(--font-mono);
-      font-size: 0.84rem;
-      display: flex;
-      flex-direction: column;
-      gap: 0.35rem;
-    }
-
-    .editors {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 1.25rem;
-      flex: 1;
-      min-height: 460px;
-    }
-
-    @media (max-width: 860px) {
-      .editors {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    .panel {
-      display: flex;
-      flex-direction: column;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      overflow: hidden;
-      box-shadow: var(--shadow);
-    }
-
-    .panel-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0.75rem 1rem;
-      border-bottom: 1px solid var(--border);
-      background: var(--surface-elevated);
-    }
-
-    .panel-title {
-      font-size: 0.875rem;
-      font-weight: 600;
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-
-    .panel-meta {
-      font-size: 0.78rem;
-      font-family: var(--font-mono);
-      color: var(--text-muted);
-    }
-
-    textarea {
-      flex: 1;
-      width: 100%;
-      min-height: 400px;
-      resize: vertical;
-      border: none;
-      outline: none;
-      padding: 1rem;
-      background: var(--code-bg);
-      color: var(--text);
-      font-family: var(--font-mono);
-      font-size: 0.88rem;
-      line-height: 1.55;
-      tab-size: 2;
-    }
-
-    textarea[readonly] {
-      color: var(--accent);
-    }
-
-    footer {
-      text-align: center;
-      padding: 1rem;
-      font-size: 0.8rem;
-      color: var(--text-muted);
-      border-top: 1px solid var(--border);
-    }
-
-    kbd {
-      padding: 0.12rem 0.4rem;
-      font-size: 0.75rem;
-      font-family: var(--font-mono);
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      background: var(--surface-elevated);
-    }
-
-    /* Driver.js v1.3.1 — Adaptación integral a Tema Oscuro y Claro */
-    .driver-popover.espresso-tour-popover {
-      background-color: var(--surface);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 1.05rem 1.15rem;
-      min-width: 290px;
-      max-width: 420px;
-      box-shadow: var(--shadow);
-      font-family: var(--font-sans);
-    }
-
-    .driver-popover.espresso-tour-popover * {
-      font-family: var(--font-sans);
-    }
-
-    .driver-popover.espresso-tour-popover code,
-    .driver-popover.espresso-tour-popover kbd {
-      font-family: var(--font-mono);
-      font-size: 0.78rem;
-      padding: 0.1rem 0.36rem;
-      border-radius: 4px;
-      background: var(--surface-elevated);
-      border: 1px solid var(--border);
-      color: var(--info);
-    }
-
-    .driver-popover.espresso-tour-popover .driver-popover-title {
-      background: transparent;
-      border: none;
-      padding: 0 1.8rem 0 0;
-      margin: 0;
-      font-size: 1rem;
-      font-weight: 700;
-      line-height: 1.35;
-      color: var(--text);
-    }
-
-    .driver-popover.espresso-tour-popover .driver-popover-description {
-      margin-top: 0.55rem;
-      font-size: 0.875rem;
-      line-height: 1.55;
-      color: var(--text);
-    }
-
-    .driver-popover.espresso-tour-popover .driver-popover-close-btn {
-      top: 0.55rem;
-      right: 0.55rem;
-      width: 28px;
-      height: 28px;
-      border-radius: 6px;
-      color: var(--text-muted);
-      font-size: 1.15rem;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .driver-popover.espresso-tour-popover .driver-popover-close-btn:hover,
-    .driver-popover.espresso-tour-popover .driver-popover-close-btn:focus {
-      color: var(--text);
-      background: var(--surface-elevated);
-    }
-
-    .driver-popover.espresso-tour-popover .driver-popover-footer {
-      background: transparent;
-      border-top: 1px solid var(--border);
-      padding: 0.75rem 0 0 0;
-      margin-top: 0.9rem;
-      text-align: right;
-      gap: 0.65rem;
-    }
-
-    .driver-popover.espresso-tour-popover .driver-popover-progress-text {
-      font-family: var(--font-mono);
-      font-size: 0.76rem;
-      font-weight: 600;
-      color: var(--text-muted);
-    }
-
-    .driver-popover.espresso-tour-popover .driver-popover-navigation-btns {
-      gap: 0.45rem;
-    }
-
-    .driver-popover.espresso-tour-popover .driver-popover-navigation-btns button + button {
-      margin-left: 0;
-    }
-
-    .driver-popover.espresso-tour-popover .driver-popover-footer button {
-      text-shadow: none;
-      font-family: var(--font-sans);
-      font-size: 0.82rem;
-      font-weight: 600;
-      padding: 0.42rem 0.82rem;
-      border-radius: 7px;
-      transition: filter 0.15s ease, border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
-    }
-
-    .driver-popover.espresso-tour-popover .driver-popover-prev-btn {
-      background-color: var(--surface-elevated);
-      color: var(--text);
-      border: 1px solid var(--border);
-    }
-
-    .driver-popover.espresso-tour-popover .driver-popover-prev-btn:hover,
-    .driver-popover.espresso-tour-popover .driver-popover-prev-btn:focus {
-      background-color: var(--surface-elevated);
-      border-color: var(--text-muted);
-    }
-
-    .driver-popover.espresso-tour-popover .driver-popover-next-btn {
-      background-color: var(--accent);
-      color: #ffffff;
-      border: 1px solid transparent;
-    }
-
-    .driver-popover.espresso-tour-popover .driver-popover-next-btn:hover,
-    .driver-popover.espresso-tour-popover .driver-popover-next-btn:focus {
-      background-color: var(--accent);
-      filter: brightness(1.08);
-      box-shadow: 0 0 0 3px var(--accent-glow);
-    }
-
-    .driver-popover.espresso-tour-popover .driver-popover-arrow-side-left.driver-popover-arrow {
-      border-left-color: var(--surface);
-    }
-
-    .driver-popover.espresso-tour-popover .driver-popover-arrow-side-right.driver-popover-arrow {
-      border-right-color: var(--surface);
-    }
-
-    .driver-popover.espresso-tour-popover .driver-popover-arrow-side-top.driver-popover-arrow {
-      border-top-color: var(--surface);
-    }
-
-    .driver-popover.espresso-tour-popover .driver-popover-arrow-side-bottom.driver-popover-arrow {
-      border-bottom-color: var(--surface);
-    }
-  </style>
+  <link rel="stylesheet" href="./styles/tokens.css" />
+  <link rel="stylesheet" href="./styles/app.css" />
 </head>
 <body>
-  <header>
+  <header class="app-header">
     <div class="header-inner">
       <div class="brand">
-        <h1>espresso-rs</h1>
-        <span class="subtitle">Berkeley Espresso 2.3 Multi-Salida en Rust + WebAssembly</span>
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="6" y="6" width="12" height="12" rx="2.5"></rect>
+            <path d="M9 1v5M15 1v5M9 18v5M15 18v5M1 9h5M1 15h5M18 9h5M18 15h5"></path>
+            <path d="M9.5 12h2l1.5-2.5L14.5 14l1-2h0.5"></path>
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <div class="brand-title-row">
+            <h1>WarpPLD Studio</h1>
+            <span class="brand-engine-badge">espresso-rs · Wasm</span>
+          </div>
+          <span class="subtitle">Síntesis lógica Espresso 2.3 · Ecuaciones SOP · Pin Planner · JEDEC JESD3-C</span>
+        </div>
       </div>
+
       <div class="header-controls">
         <div id="wasm-status" class="badge">
           <span class="dot"></span>
           <span id="wasm-status-text">Cargando Wasm…</span>
         </div>
+
+        <div class="theme-segmented" role="group" aria-label="Selector de tema visual">
+          <button
+            id="theme-btn"
+            class="theme-seg-btn"
+            type="button"
+            data-theme-choice="light"
+            aria-pressed="false"
+            title="Tema Claro (proyector / luz día)"
+          >Claro</button>
+          <button
+            class="theme-seg-btn"
+            type="button"
+            data-theme-choice="reading"
+            aria-pressed="false"
+            title="Tema Lectura (papel sepia suave)"
+          >Lectura</button>
+          <button
+            class="theme-seg-btn active"
+            type="button"
+            data-theme-choice="dark"
+            aria-pressed="true"
+            title="Tema Oscuro (laboratorio / IDE)"
+          >Oscuro</button>
+        </div>
+
         <button
           id="tour-btn"
           class="secondary"
           type="button"
           disabled
-          aria-label="Iniciar guía interactiva paso a paso de espresso-rs"
+          aria-label="Iniciar guía interactiva paso a paso de WarpPLD Studio"
           title="Recorrido guiado paso a paso (?tour=1)"
         >
           ? Guía rápida
         </button>
-        <button id="theme-btn" class="secondary" type="button" title="Alternar tema claro/oscuro">
-          Cambiar tema
-        </button>
+
+        <a
+          class="repo-link-btn"
+          href="https://github.com/atestaprof/cypress-rust"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Ver repositorio cypress-rust en GitHub"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.4-5.26 5.68.41.35.78 1.05.78 2.12 0 1.53-.01 2.76-.01 3.14 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+          </svg>
+          GitHub
+        </a>
       </div>
     </div>
   </header>
 
   <main>
+    <section class="pipeline-hero" aria-label="Flujo de síntesis digital">
+      <div class="pipeline-steps">
+        <span class="pipeline-step"><span class="step-num">1</span> .prs / .pla</span>
+        <span class="pipeline-arrow">→</span>
+        <span class="pipeline-step"><span class="step-num">2</span> Espresso Wasm</span>
+        <span class="pipeline-arrow">→</span>
+        <span class="pipeline-step"><span class="step-num">3</span> SOP &amp; Compuertas SVG</span>
+        <span class="pipeline-arrow">→</span>
+        <span class="pipeline-step"><span class="step-num">4</span> Bloques PLD &amp; .JED</span>
+      </div>
+      <span class="pipeline-note">GAL16V8 · GAL22V10 · CY37032 · 100% local en navegador</span>
+    </section>
+
     <section class="toolbar">
       <div class="toolbar-group">
         <label class="inline-label" for="preset-select">Ejemplo precargado:</label>
@@ -805,9 +125,14 @@
       <div class="toolbar-group">
         <div class="metrics">
           <span id="time-pill" class="metric-pill">Tiempo: — ms</span>
-          <span id="stats-pill" class="metric-pill">Términos: —</span>
+          <span id="stats-pill" class="metric-pill">Filas: —</span>
+          <span id="reduction-pill" class="metric-pill metric-reduction" hidden>Reducción: —</span>
+          <span id="mode-pill" class="metric-pill metric-mode">Modo: —</span>
         </div>
         <button id="run-btn" class="primary" type="button" disabled>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M8 5v14l11-7z"/>
+          </svg>
           Minimizar con Espresso (Wasm)
         </button>
       </div>
@@ -816,22 +141,35 @@
     <div id="error-banner" class="error-banner" role="alert"></div>
 
     <section id="prs-dropzone" class="prs-dropzone">
-      <div class="prs-dropzone-info">
-        <div class="prs-dropzone-title">Cargar archivo binario Cypress <code>.prs</code> (o <code>.pla</code>)</div>
-        <div class="prs-dropzone-sub" id="prs-file-label">
-          Arrastra y suelta un archivo <code>.prs</code> aquí, o selecciónalo desde tu equipo para extraer puertos, ecuaciones y minimizar su <code>.pla</code>.
+      <div class="prs-dropzone-left">
+        <div class="prs-drop-icon" aria-hidden="true">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <path d="M12 18v-6"></path>
+            <path d="m9.5 14.5 2.5-2.5 2.5 2.5"></path>
+          </svg>
+        </div>
+        <div class="prs-dropzone-info">
+          <div class="prs-dropzone-title">Cargar archivo binario Cypress <code>.prs</code> (o tabla Berkeley <code>.pla</code>)</div>
+          <div class="prs-dropzone-sub" id="prs-file-label">
+            Arrastra y suelta un archivo <code>.prs</code> aquí, o selecciónalo desde tu equipo para extraer puertos, ecuaciones y minimizar su <code>.pla</code>.
+          </div>
         </div>
       </div>
       <div class="toolbar-group">
         <input id="prs-file-input" type="file" accept=".prs,.pla" hidden />
         <button id="prs-pick-btn" class="secondary" type="button" disabled>Seleccionar .prs / .pla</button>
-        <button id="prs-sample-btn" class="secondary" type="button" disabled>Cargar warp_test/test.prs</button>
+        <button id="prs-sample-btn" class="ghost" type="button" disabled>Cargar warp_test/test.prs</button>
       </div>
     </section>
 
     <section id="prs-inspector" class="prs-inspector">
       <div class="panel-header">
-        <div class="panel-title">Inspección AST (.prs) · <span id="prs-entity-name">—</span></div>
+        <div class="panel-title">
+          <span class="panel-title-dot"></span>
+          Inspección AST (.prs) · <span id="prs-entity-name">—</span>
+        </div>
         <span class="panel-meta" id="prs-meta-info">0 objetos</span>
       </div>
       <div class="prs-inspector-grid">
@@ -857,50 +195,192 @@
     <section id="pla-editors-section" class="editors">
       <div id="pla-input-panel" class="panel">
         <div class="panel-header">
-          <div class="panel-title">Entrada (.pla)</div>
+          <div class="panel-title">
+            <span class="panel-title-dot"></span>
+            Entrada (.pla)
+          </div>
           <span class="panel-meta">Atajo: <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd></span>
         </div>
-        <textarea
-          id="pla-input"
-          spellcheck="false"
-          placeholder="Pega o escribe aquí tu especificación Berkeley .pla..."
-        ></textarea>
+        <div class="code-editor-shell">
+          <div id="pla-input-gutter" class="code-gutter" aria-hidden="true">1</div>
+          <div class="code-stage">
+            <pre id="pla-input-highlight" class="code-highlight" aria-hidden="true"></pre>
+            <textarea
+              id="pla-input"
+              spellcheck="false"
+              wrap="off"
+              placeholder="Pega o escribe aquí tu especificación Berkeley .pla..."
+            ></textarea>
+          </div>
+        </div>
       </div>
 
       <div id="pla-output-panel" class="panel">
         <div class="panel-header">
-          <div class="panel-title">Salida Minimizada (.pla)</div>
-          <div style="display: flex; gap: 8px; align-items: center;">
-            <button id="download-jed-btn" class="primary" type="button" disabled>Descargar .JED</button>
+          <div class="panel-title">
+            <span class="panel-title-dot accent"></span>
+            Salida Minimizada (.pla)
+          </div>
+          <div class="panel-actions">
+            <button id="download-jed-btn" class="primary" type="button" disabled>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              Descargar .JED
+            </button>
             <button id="copy-btn" class="secondary" type="button">Copiar salida</button>
           </div>
         </div>
-        <textarea
-          id="pla-output"
-          readonly
-          spellcheck="false"
-          placeholder="El PLA minimizado aparecerá aquí..."
-        ></textarea>
+        <div class="code-editor-shell">
+          <div id="pla-output-gutter" class="code-gutter" aria-hidden="true">1</div>
+          <div class="code-stage">
+            <pre id="pla-output-highlight" class="code-highlight" aria-hidden="true"></pre>
+            <textarea
+              id="pla-output"
+              readonly
+              spellcheck="false"
+              wrap="off"
+              placeholder="El PLA minimizado aparecerá aquí..."
+            ></textarea>
+          </div>
+        </div>
       </div>
     </section>
 
     <section id="eqn-panel" class="panel">
       <div class="panel-header">
-        <div class="panel-title">Ecuaciones Lógicas Minimizadas (SOP)</div>
-        <button id="copy-eqn-btn" class="secondary" type="button">Copiar ecuaciones</button>
+        <div class="panel-title">
+          <span class="panel-title-dot accent"></span>
+          Ecuaciones Lógicas Minimizadas (SOP)
+        </div>
+        <div class="panel-actions">
+          <span id="eqn-summary-meta" class="panel-meta">0 ecuaciones</span>
+          <button id="eqn-view-toggle" class="ghost" type="button" title="Alternar entre vista en tarjetas y texto plano">
+            Ver texto plano
+          </button>
+          <button id="copy-eqn-btn" class="secondary" type="button">Copiar ecuaciones</button>
+        </div>
       </div>
-      <textarea
-        id="eqn-output"
-        readonly
-        spellcheck="false"
-        style="min-height: 160px;"
-        placeholder="Las ecuaciones booleanas minimizadas (combinacionales y .d secuenciales) aparecerán aquí..."
-      ></textarea>
+      <div class="eqn-body">
+        <div id="eqn-cards" class="eqn-cards" aria-label="Tarjetas de ecuaciones SOP minimizadas"></div>
+        <textarea
+          id="eqn-output"
+          class="is-hidden-raw"
+          readonly
+          spellcheck="false"
+          placeholder="Las ecuaciones booleanas minimizadas (combinacionales y .d secuenciales) aparecerán aquí..."
+        ></textarea>
+      </div>
+    </section>
+
+    <section id="visual-lab-panel" class="panel" aria-label="Laboratorio Visual SVG">
+      <div class="panel-header">
+        <div class="panel-title">
+          <span class="panel-title-dot violet"></span>
+          Laboratorio Visual (SVG)
+        </div>
+        <div class="visual-tabs" role="tablist" aria-label="Vistas del Laboratorio Visual">
+          <button
+            id="tab-schematic-btn"
+            class="visual-tab-btn active"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            aria-controls="pane-schematic"
+          >
+            Esquemático de Compuertas
+          </button>
+          <button
+            id="tab-pld-btn"
+            class="visual-tab-btn"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="pane-pld"
+          >
+            Bloques PLD / CPLD
+          </button>
+        </div>
+      </div>
+
+      <div class="visual-lab-body">
+        <!-- Tab 1: Logic Gate Schematic (SVG) -->
+        <div id="pane-schematic" class="visual-pane active" role="tabpanel" aria-labelledby="tab-schematic-btn">
+          <div class="visual-subbar">
+            <div class="toolbar-group">
+              <span class="inline-label">Salida:</span>
+              <div id="schematic-output-pills" class="pill-selector" role="group" aria-label="Seleccionar salida para esquemático"></div>
+            </div>
+            <div class="zoom-controls">
+              <button id="schematic-zoom-out" class="zoom-btn" type="button" title="Alejar esquemático">−</button>
+              <button id="schematic-zoom-reset" class="zoom-btn" type="button" title="Restablecer zoom">100%</button>
+              <button id="schematic-zoom-in" class="zoom-btn" type="button" title="Acercar esquemático">+</button>
+              <button id="download-schematic-svg-btn" class="secondary" type="button" title="Descargar esquemático actual como SVG">
+                Descargar SVG
+              </button>
+            </div>
+          </div>
+
+          <div id="schematic-viewport" class="svg-viewport"></div>
+
+          <div class="svg-status-bar">
+            <span id="schematic-status">Minimiza un diseño para visualizar sus compuertas lógicas.</span>
+            <div class="svg-legend" aria-label="Leyenda del esquemático">
+              <span class="svg-legend-item"><span class="svg-swatch" style="background: var(--svg-wire-true);"></span>Entrada</span>
+              <span class="svg-legend-item"><span class="svg-swatch" style="background: var(--svg-wire-inv);"></span>NOT (!)</span>
+              <span class="svg-legend-item"><span class="svg-swatch" style="background: var(--svg-gate-stroke);"></span>AND</span>
+              <span class="svg-legend-item"><span class="svg-swatch" style="background: var(--svg-gate-or-stroke);"></span>OR</span>
+              <span class="svg-legend-item"><span class="svg-swatch" style="background: var(--svg-gate-dff-stroke);"></span>D-FF (.d)</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: PLD / CPLD Architecture Block Diagrams (SVG) -->
+        <div id="pane-pld" class="visual-pane" role="tabpanel" aria-labelledby="tab-pld-btn">
+          <div class="visual-subbar">
+            <div class="toolbar-group">
+              <span class="inline-label">Arquitectura:</span>
+              <div id="pld-device-pills" class="pill-selector" role="group" aria-label="Seleccionar arquitectura PLD/CPLD">
+                <button class="pill-choice" type="button" data-pld-device="GAL16V8">GAL16V8</button>
+                <button class="pill-choice active" type="button" data-pld-device="GAL22V10">GAL22V10</button>
+                <button class="pill-choice" type="button" data-pld-device="CY37032">CY37032</button>
+              </div>
+            </div>
+            <div class="zoom-controls">
+              <button id="pld-zoom-out" class="zoom-btn" type="button" title="Alejar diagrama PLD">−</button>
+              <button id="pld-zoom-reset" class="zoom-btn" type="button" title="Restablecer zoom">100%</button>
+              <button id="pld-zoom-in" class="zoom-btn" type="button" title="Acercar diagrama PLD">+</button>
+              <button id="download-pld-svg-btn" class="secondary" type="button" title="Descargar diagrama de bloques como SVG">
+                Descargar SVG
+              </button>
+            </div>
+          </div>
+
+          <div id="pld-capacity-grid" class="pld-capacity-grid"></div>
+          <div id="pld-viewport" class="svg-viewport"></div>
+
+          <div class="svg-status-bar">
+            <span id="pld-status">Selecciona un dispositivo para inspeccionar su arquitectura y ocupación.</span>
+            <div class="svg-legend" aria-label="Leyenda del diagrama de bloques">
+              <span class="svg-legend-item"><span class="svg-swatch" style="background: var(--svg-block-used-stroke);"></span>Salida / OLMC activa</span>
+              <span class="svg-legend-item"><span class="svg-swatch" style="background: var(--svg-block-pim-stroke);"></span>Entrada / PIM</span>
+              <span class="svg-legend-item"><span class="svg-swatch" style="background: var(--svg-block-clk-stroke);"></span>CLK / OE</span>
+              <span class="svg-legend-item"><span class="svg-swatch" style="background: var(--svg-block-idle-stroke);"></span>Libre</span>
+              <span class="svg-legend-item"><span class="svg-swatch" style="background: var(--svg-block-err-stroke);"></span>Conflicto / Exceso</span>
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
 
     <section id="pin-planner-panel" class="panel">
       <div class="panel-header">
-        <div class="panel-title">Pin Planner / Mapeo Físico</div>
+        <div class="panel-title">
+          <span class="panel-title-dot warn"></span>
+          Pin Planner / Mapeo Físico
+        </div>
         <div id="device-controls-group" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
           <select id="device-selector" aria-label="Dispositivo objetivo">
             <option value="GAL16V8">Lattice GAL16V8 (20 pines)</option>
@@ -922,8 +402,8 @@
     </section>
   </main>
 
-  <footer>
-    Ejecutando <code>run_espresso</code>, <code>parse_prs_summary</code>, <code>prs_to_pla_wasm</code>, <code>prs_pin_map_wasm</code>, <code>plan_pins_wasm</code>, <code>pla_to_eqn_wasm</code> y <code>pla_to_jedec_wasm</code> localmente en el navegador vía WebAssembly (cero servidor backend).
+  <footer class="app-footer">
+    <strong>WarpPLD Studio</strong> · Motor <code>espresso-rs</code> ejecutando <code>run_espresso</code>, <code>parse_prs_summary</code>, <code>prs_to_pla_wasm</code>, <code>prs_pin_map_wasm</code>, <code>plan_pins_wasm</code>, <code>pla_to_eqn_wasm</code> y <code>pla_to_jedec_wasm</code> localmente vía WebAssembly (cero servidor backend).
   </footer>
 
   <script src="./vendor/driver.js.iife.js"></script>
@@ -937,6 +417,26 @@
       pla_to_eqn_wasm,
       pla_to_jedec_wasm
     } from "./pkg/espresso_rs.js";
+
+    import {
+      highlightPla,
+      buildLineNumbers,
+      analyzePla,
+      parseSopEquations,
+      renderSopExprHtml
+    } from "./js/pla-highlighter.js";
+
+    import {
+      renderLogicSchematic,
+      downloadThemedSvg
+    } from "./js/svg-schematic.js";
+
+    import {
+      renderPldCapacityMeters,
+      renderPldBlockDiagram
+    } from "./js/svg-pld-blocks.js";
+
+    const THEME_STORAGE_KEY = "warppld_theme";
 
     const PRESETS = {
       xor2: `# Compuerta XOR de 2 entradas
@@ -1003,20 +503,30 @@
 `
     };
 
+    // Core DOM Elements
     const presetSelect = document.getElementById("preset-select");
     const plaInput = document.getElementById("pla-input");
+    const plaInputHighlight = document.getElementById("pla-input-highlight");
+    const plaInputGutter = document.getElementById("pla-input-gutter");
     const plaOutput = document.getElementById("pla-output");
+    const plaOutputHighlight = document.getElementById("pla-output-highlight");
+    const plaOutputGutter = document.getElementById("pla-output-gutter");
     const eqnOutput = document.getElementById("eqn-output");
+    const eqnCards = document.getElementById("eqn-cards");
+    const eqnSummaryMeta = document.getElementById("eqn-summary-meta");
+    const eqnViewToggle = document.getElementById("eqn-view-toggle");
     const runBtn = document.getElementById("run-btn");
     const downloadJedBtn = document.getElementById("download-jed-btn");
     const copyBtn = document.getElementById("copy-btn");
     const copyEqnBtn = document.getElementById("copy-eqn-btn");
     const tourBtn = document.getElementById("tour-btn");
-    const themeBtn = document.getElementById("theme-btn");
+    const themeChoiceBtns = Array.from(document.querySelectorAll("[data-theme-choice]"));
     const wasmStatus = document.getElementById("wasm-status");
     const wasmStatusText = document.getElementById("wasm-status-text");
     const timePill = document.getElementById("time-pill");
     const statsPill = document.getElementById("stats-pill");
+    const reductionPill = document.getElementById("reduction-pill");
+    const modePill = document.getElementById("mode-pill");
     const errorBanner = document.getElementById("error-banner");
     const prsDropzone = document.getElementById("prs-dropzone");
     const prsFileInput = document.getElementById("prs-file-input");
@@ -1036,6 +546,338 @@
     const resetPinsBtn = document.getElementById("reset-pins-btn");
     const pinPlannerMeta = document.getElementById("pin-planner-meta");
 
+    // Visual Lab DOM Elements
+    const tabSchematicBtn = document.getElementById("tab-schematic-btn");
+    const tabPldBtn = document.getElementById("tab-pld-btn");
+    const paneSchematic = document.getElementById("pane-schematic");
+    const panePld = document.getElementById("pane-pld");
+    const schematicOutputPills = document.getElementById("schematic-output-pills");
+    const schematicViewport = document.getElementById("schematic-viewport");
+    const schematicStatus = document.getElementById("schematic-status");
+    const schematicZoomOut = document.getElementById("schematic-zoom-out");
+    const schematicZoomReset = document.getElementById("schematic-zoom-reset");
+    const schematicZoomIn = document.getElementById("schematic-zoom-in");
+    const downloadSchematicSvgBtn = document.getElementById("download-schematic-svg-btn");
+
+    const pldDevicePills = Array.from(document.querySelectorAll("[data-pld-device]"));
+    const pldCapacityGrid = document.getElementById("pld-capacity-grid");
+    const pldViewport = document.getElementById("pld-viewport");
+    const pldStatus = document.getElementById("pld-status");
+    const pldZoomOut = document.getElementById("pld-zoom-out");
+    const pldZoomReset = document.getElementById("pld-zoom-reset");
+    const pldZoomIn = document.getElementById("pld-zoom-in");
+    const downloadPldSvgBtn = document.getElementById("download-pld-svg-btn");
+
+    // ======================================================================
+    // Theme System (Dark / Light / Reading) persisted in localStorage
+    // ======================================================================
+    function applyTheme(themeName, persist = true) {
+      const valid = themeName === "light" || themeName === "reading" || themeName === "dark"
+        ? themeName
+        : "dark";
+      document.documentElement.setAttribute("data-theme", valid);
+      for (const btn of themeChoiceBtns) {
+        const isActive = btn.getAttribute("data-theme-choice") === valid;
+        btn.classList.toggle("active", isActive);
+        btn.setAttribute("aria-pressed", String(isActive));
+      }
+      if (persist) {
+        try {
+          localStorage.setItem(THEME_STORAGE_KEY, valid);
+        } catch (_) {}
+      }
+    }
+
+    // Sync initial button states with pre-applied <html data-theme>
+    applyTheme(document.documentElement.getAttribute("data-theme") || "dark", false);
+
+    for (const btn of themeChoiceBtns) {
+      btn.addEventListener("click", () => {
+        applyTheme(btn.getAttribute("data-theme-choice"), true);
+      });
+    }
+
+    // ======================================================================
+    // Synchronized Code Editor Highlighting & Line Gutters
+    // ======================================================================
+    function syncPlaHighlight(textareaEl, preEl, gutterEl) {
+      const val = textareaEl.value;
+      preEl.innerHTML = highlightPla(val);
+      gutterEl.textContent = buildLineNumbers(val);
+      preEl.scrollTop = textareaEl.scrollTop;
+      preEl.scrollLeft = textareaEl.scrollLeft;
+      gutterEl.scrollTop = textareaEl.scrollTop;
+    }
+
+    function bindCodeEditorSync(textareaEl, preEl, gutterEl) {
+      const onScroll = () => {
+        preEl.scrollTop = textareaEl.scrollTop;
+        preEl.scrollLeft = textareaEl.scrollLeft;
+        gutterEl.scrollTop = textareaEl.scrollTop;
+      };
+      textareaEl.addEventListener("scroll", onScroll);
+      textareaEl.addEventListener("input", () => syncPlaHighlight(textareaEl, preEl, gutterEl));
+    }
+
+    bindCodeEditorSync(plaInput, plaInputHighlight, plaInputGutter);
+    bindCodeEditorSync(plaOutput, plaOutputHighlight, plaOutputGutter);
+
+    // ======================================================================
+    // Visual Lab State & Tabs
+    // ======================================================================
+    let parsedEquations = [];
+    let selectedOutputName = null;
+    let lastPlaStats = null;
+    let lastPlan = null;
+    let lastPlanError = null;
+    let currentSchematicSvg = null;
+    let currentPldSvg = null;
+    let schematicZoom = 1;
+    let pldZoom = 1;
+    let showRawEquations = false;
+
+    function activateVisualTab(tabName) {
+      const isSchematic = tabName === "schematic";
+      tabSchematicBtn.classList.toggle("active", isSchematic);
+      tabSchematicBtn.setAttribute("aria-selected", String(isSchematic));
+      paneSchematic.classList.toggle("active", isSchematic);
+
+      tabPldBtn.classList.toggle("active", !isSchematic);
+      tabPldBtn.setAttribute("aria-selected", String(!isSchematic));
+      panePld.classList.toggle("active", !isSchematic);
+    }
+
+    tabSchematicBtn.addEventListener("click", () => activateVisualTab("schematic"));
+    tabPldBtn.addEventListener("click", () => activateVisualTab("pld"));
+
+    function applySvgZoom(svgEl, zoom, labelBtn) {
+      if (labelBtn) labelBtn.textContent = `${Math.round(zoom * 100)}%`;
+      if (svgEl) {
+        svgEl.style.transform = zoom === 1 ? "" : `scale(${zoom})`;
+      }
+    }
+
+    schematicZoomOut.addEventListener("click", () => {
+      schematicZoom = Math.max(0.6, +(schematicZoom - 0.15).toFixed(2));
+      applySvgZoom(currentSchematicSvg, schematicZoom, schematicZoomReset);
+    });
+    schematicZoomReset.addEventListener("click", () => {
+      schematicZoom = 1;
+      applySvgZoom(currentSchematicSvg, schematicZoom, schematicZoomReset);
+    });
+    schematicZoomIn.addEventListener("click", () => {
+      schematicZoom = Math.min(1.75, +(schematicZoom + 0.15).toFixed(2));
+      applySvgZoom(currentSchematicSvg, schematicZoom, schematicZoomReset);
+    });
+
+    pldZoomOut.addEventListener("click", () => {
+      pldZoom = Math.max(0.6, +(pldZoom - 0.15).toFixed(2));
+      applySvgZoom(currentPldSvg, pldZoom, pldZoomReset);
+    });
+    pldZoomReset.addEventListener("click", () => {
+      pldZoom = 1;
+      applySvgZoom(currentPldSvg, pldZoom, pldZoomReset);
+    });
+    pldZoomIn.addEventListener("click", () => {
+      pldZoom = Math.min(1.75, +(pldZoom + 0.15).toFixed(2));
+      applySvgZoom(currentPldSvg, pldZoom, pldZoomReset);
+    });
+
+    downloadSchematicSvgBtn.addEventListener("click", () => {
+      if (!currentSchematicSvg) return;
+      const safeName = (selectedOutputName || "salida").replace(/[^a-zA-Z0-9_.-]/g, "_");
+      downloadThemedSvg(currentSchematicSvg, `esquematico_${safeName}.svg`);
+    });
+
+    downloadPldSvgBtn.addEventListener("click", () => {
+      if (!currentPldSvg) return;
+      const dev = deviceSelector.value || "GAL22V10";
+      downloadThemedSvg(currentPldSvg, `arquitectura_${dev}.svg`);
+    });
+
+    function syncPldDevicePills(device) {
+      for (const pill of pldDevicePills) {
+        pill.classList.toggle("active", pill.getAttribute("data-pld-device") === device);
+      }
+    }
+
+    for (const pill of pldDevicePills) {
+      pill.addEventListener("click", () => {
+        const dev = pill.getAttribute("data-pld-device");
+        if (dev && deviceSelector.value !== dev) {
+          deviceSelector.value = dev;
+          deviceSelector.dispatchEvent(new Event("change"));
+        }
+      });
+    }
+
+    function updateSchematicView() {
+      schematicOutputPills.innerHTML = "";
+      if (parsedEquations.length === 0) {
+        selectedOutputName = null;
+        currentSchematicSvg = renderLogicSchematic(schematicViewport, null, {
+          onStatus: (msg) => { schematicStatus.textContent = msg; },
+        });
+        return;
+      }
+
+      if (!selectedOutputName || !parsedEquations.some((e) => e.output === selectedOutputName)) {
+        selectedOutputName = parsedEquations[0].output;
+      }
+
+      for (const eq of parsedEquations) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "pill-choice";
+        if (eq.isRegistered) btn.classList.add("is-dff");
+        if (eq.output === selectedOutputName) btn.classList.add("active");
+        btn.textContent = eq.output;
+        btn.title = `${eq.output} (${eq.constant !== null ? "constante" : `${eq.terms.length} PTs`})`;
+        btn.addEventListener("click", () => {
+          selectedOutputName = eq.output;
+          updateSchematicView();
+          highlightActiveEqnCard();
+        });
+        schematicOutputPills.appendChild(btn);
+      }
+
+      const activeEq = parsedEquations.find((e) => e.output === selectedOutputName) || parsedEquations[0];
+      const clkName = lastPlan?.clock?.signal || prsClocks[0] || "CLK";
+      currentSchematicSvg = renderLogicSchematic(schematicViewport, activeEq, {
+        clockName: clkName,
+        onStatus: (msg) => { schematicStatus.textContent = msg; },
+      });
+      applySvgZoom(currentSchematicSvg, schematicZoom, schematicZoomReset);
+    }
+
+    function updatePldVisualView() {
+      const device = deviceSelector.value || "GAL22V10";
+      syncPldDevicePills(device);
+      renderPldCapacityMeters(pldCapacityGrid, device, lastPlan, lastPlanError, lastPlaStats);
+      currentPldSvg = renderPldBlockDiagram(
+        pldViewport,
+        device,
+        lastPlan,
+        lastPlanError,
+        lastPlaStats,
+        (msg) => { pldStatus.textContent = msg; }
+      );
+      applySvgZoom(currentPldSvg, pldZoom, pldZoomReset);
+    }
+
+    function highlightActiveEqnCard() {
+      eqnCards.querySelectorAll(".eqn-card").forEach((card) => {
+        card.classList.toggle("active", card.dataset.output === selectedOutputName);
+      });
+    }
+
+    function renderEquationCards(eqnText) {
+      parsedEquations = parseSopEquations(eqnText);
+      eqnCards.innerHTML = "";
+      eqnSummaryMeta.textContent = `${parsedEquations.length} ${parsedEquations.length === 1 ? "ecuación" : "ecuaciones"}`;
+
+      if (parsedEquations.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "panel-meta";
+        empty.textContent = "Las ecuaciones booleanas minimizadas (combinacionales y .d secuenciales) aparecerán aquí.";
+        eqnCards.appendChild(empty);
+        updateSchematicView();
+        return;
+      }
+
+      if (!selectedOutputName || !parsedEquations.some((e) => e.output === selectedOutputName)) {
+        selectedOutputName = parsedEquations[0].output;
+      }
+
+      for (const eq of parsedEquations) {
+        const card = document.createElement("div");
+        card.className = "eqn-card";
+        card.dataset.output = eq.output;
+        if (eq.output === selectedOutputName) card.classList.add("active");
+
+        const ptCount = eq.constant !== null ? 0 : eq.terms.length;
+        const head = document.createElement("div");
+        head.className = "eqn-card-head";
+
+        const left = document.createElement("div");
+        left.className = "eqn-card-left";
+
+        const outSpan = document.createElement("span");
+        outSpan.className = eq.isRegistered ? "eqn-out-name is-dff" : "eqn-out-name";
+        outSpan.textContent = eq.output;
+        left.appendChild(outSpan);
+
+        const typeTag = document.createElement("span");
+        typeTag.className = eq.isRegistered ? "eqn-tag dff" : "eqn-tag comb";
+        typeTag.textContent = eq.isRegistered ? "D-FF (.d)" : "COMB";
+        left.appendChild(typeTag);
+
+        const ptTag = document.createElement("span");
+        ptTag.className = "eqn-tag pts";
+        ptTag.textContent = eq.constant !== null ? `CONST ${eq.constant}` : `${ptCount} ${ptCount === 1 ? "PT" : "PTs"}`;
+        left.appendChild(ptTag);
+
+        const actions = document.createElement("div");
+        actions.className = "eqn-card-actions";
+
+        const viewBtn = document.createElement("button");
+        viewBtn.type = "button";
+        viewBtn.className = "eqn-mini-btn";
+        viewBtn.textContent = "Ver compuertas";
+        viewBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          selectedOutputName = eq.output;
+          updateSchematicView();
+          highlightActiveEqnCard();
+          activateVisualTab("schematic");
+          document.getElementById("visual-lab-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+        });
+
+        const copyOneBtn = document.createElement("button");
+        copyOneBtn.type = "button";
+        copyOneBtn.className = "eqn-mini-btn";
+        copyOneBtn.textContent = "Copiar";
+        copyOneBtn.addEventListener("click", async (ev) => {
+          ev.stopPropagation();
+          await navigator.clipboard.writeText(eq.rawLine);
+          copyOneBtn.textContent = "¡Copiado!";
+          setTimeout(() => { copyOneBtn.textContent = "Copiar"; }, 1000);
+        });
+
+        actions.appendChild(viewBtn);
+        actions.appendChild(copyOneBtn);
+
+        head.appendChild(left);
+        head.appendChild(actions);
+
+        const exprDiv = document.createElement("div");
+        exprDiv.className = "eqn-expr";
+        exprDiv.innerHTML = `<span class="sop-op">=</span> ${renderSopExprHtml(eq)}`;
+
+        card.addEventListener("click", () => {
+          selectedOutputName = eq.output;
+          updateSchematicView();
+          highlightActiveEqnCard();
+        });
+
+        card.appendChild(head);
+        card.appendChild(exprDiv);
+        eqnCards.appendChild(card);
+      }
+
+      updateSchematicView();
+    }
+
+    eqnViewToggle.addEventListener("click", () => {
+      showRawEquations = !showRawEquations;
+      eqnOutput.classList.toggle("is-hidden-raw", !showRawEquations);
+      eqnCards.style.display = showRawEquations ? "none" : "flex";
+      eqnViewToggle.textContent = showRawEquations ? "Ver tarjetas" : "Ver texto plano";
+    });
+
+    // ======================================================================
+    // AST Inspector & Core Wasm Pipeline (Preserved Intact)
+    // ======================================================================
     function renderChipList(container, items, extraClass = "") {
       container.innerHTML = "";
       if (!items || items.length === 0) {
@@ -1049,6 +891,7 @@
         const chip = document.createElement("span");
         chip.className = extraClass ? `prs-chip ${extraClass}` : "prs-chip";
         chip.textContent = item;
+        chip.title = item;
         container.appendChild(chip);
       }
     }
@@ -1089,7 +932,6 @@
     let vhdlPinMap = {};
     let prsClocks = [];
     let manualPinOverrides = {};
-    let lastPlanError = null;
     // Seguimiento no destructivo de origen en sesión: "initial" | "prs" | "pla"
     let activeSessionSource = "initial";
     let activeTour = null;
@@ -1140,6 +982,7 @@
           : `Archivo cargado: ${fileName} (${bytes.length} bytes) → .pla generado y minimizado automáticamente${clkNote}.`;
         activeSessionSource = "prs";
         plaInput.value = plaText;
+        syncPlaHighlight(plaInput, plaInputHighlight, plaInputGutter);
         executeMinimization();
         if (activeTour && activeTour.isActive()) {
           requestAnimationFrame(() => activeTour.refresh());
@@ -1150,7 +993,9 @@
         manualPinOverrides = {};
         prsInspector.classList.remove("visible");
         plaOutput.value = "";
+        syncPlaHighlight(plaOutput, plaOutputHighlight, plaOutputGutter);
         eqnOutput.value = "";
+        renderEquationCards("");
         downloadJedBtn.disabled = true;
         prsFileLabel.textContent = `Error procesando ${fileName}.`;
         showError(`No se pudo decodificar el .prs (${fileName})`, err);
@@ -1169,6 +1014,7 @@
           activeSessionSource = "pla";
           prsInspector.classList.remove("visible");
           plaInput.value = await file.text();
+          syncPlaHighlight(plaInput, plaInputHighlight, plaInputGutter);
           prsFileLabel.textContent = `Archivo .pla cargado: ${file.name}`;
           executeMinimization();
           if (activeTour && activeTour.isActive()) {
@@ -1332,11 +1178,14 @@
 
       pinPlannerGrid.innerHTML = "";
       showPinWarning("");
+      lastPlan = null;
       lastPlanError = null;
 
       if (inputs.length === 0 && outputs.length === 0) {
         pinPlannerMeta.textContent = profile.meta;
+        modePill.textContent = `Modo: —`;
         pinPlannerGrid.innerHTML = `<div class="panel-meta">No hay señales para mapear.</div>`;
+        updatePldVisualView();
         return;
       }
 
@@ -1350,6 +1199,7 @@
           JSON.stringify(prsClocks)
         );
         plan = JSON.parse(planJson);
+        lastPlan = plan;
       } catch (err) {
         planError = err instanceof Error ? err.message : String(err);
         lastPlanError = planError;
@@ -1357,9 +1207,11 @@
 
       if (plan) {
         pinPlannerMeta.textContent = `${profile.meta} · Modo: ${plan.mode}`;
+        modePill.textContent = `${device} · ${plan.mode}`;
         downloadJedBtn.disabled = false;
       } else {
         pinPlannerMeta.textContent = profile.meta;
+        modePill.textContent = `${device} · Error pines`;
         showPinWarning(`⚠ Restricción de pines inválida en ${device}: ${planError}`);
         showError(`Asignación de pines inválida (${device})`, planError);
       }
@@ -1569,6 +1421,10 @@
         });
         pinPlannerGrid.appendChild(outGroup);
       }
+
+      // Refresh both visualizers with updated pin/clock metadata
+      updatePldVisualView();
+      updateSchematicView();
     }
 
     function collectPinMapping() {
@@ -1588,20 +1444,43 @@
         const outRows = countCubeRows(minimized);
 
         plaOutput.value = minimized;
-        eqnOutput.value = pla_to_eqn_wasm(minimized);
+        syncPlaHighlight(plaOutput, plaOutputHighlight, plaOutputGutter);
+
+        lastPlaStats = analyzePla(minimized);
+
+        const eqnText = pla_to_eqn_wasm(minimized);
+        eqnOutput.value = eqnText;
+        renderEquationCards(eqnText);
+
         renderPinPlanner(minimized);
         downloadJedBtn.disabled = !minimized;
         timePill.textContent = `Tiempo: ${elapsedMs.toFixed(2)} ms`;
         statsPill.textContent = `Filas: ${inRows} → ${outRows}`;
+
+        if (inRows > 0 && outRows < inRows) {
+          const pct = Math.round(((inRows - outRows) / inRows) * 100);
+          reductionPill.textContent = `−${pct}% cubos`;
+          reductionPill.hidden = false;
+        } else {
+          reductionPill.hidden = true;
+        }
       } catch (err) {
         const elapsedMs = performance.now() - t0;
         plaOutput.value = "";
+        syncPlaHighlight(plaOutput, plaOutputHighlight, plaOutputGutter);
         eqnOutput.value = "";
+        lastPlaStats = null;
+        lastPlan = null;
+        lastPlanError = null;
+        renderEquationCards("");
+        updatePldVisualView();
         pinPlannerGrid.innerHTML = `<div class="panel-meta">Minimiza un diseño .pla válido para asignar pines.</div>`;
         pinWarningBanner.classList.remove("visible");
         downloadJedBtn.disabled = true;
         timePill.textContent = `Tiempo: ${elapsedMs.toFixed(2)} ms`;
         statsPill.textContent = "Filas: error";
+        reductionPill.hidden = true;
+        modePill.textContent = "Modo: error";
         showError("Error al procesar el PLA", err);
       }
     }
@@ -1613,6 +1492,7 @@
       activeSessionSource = "pla";
       prsInspector.classList.remove("visible");
       plaInput.value = PRESETS[presetSelect.value] ?? "";
+      syncPlaHighlight(plaInput, plaInputHighlight, plaInputGutter);
       if (!runBtn.disabled) {
         executeMinimization();
       }
@@ -1642,11 +1522,13 @@
     });
 
     deviceSelector.addEventListener("change", () => {
+      clearError();
       if (plaOutput.value) {
         renderPinPlanner(plaOutput.value);
       } else {
         const profile = DEVICE_PROFILES[deviceSelector.value] ?? DEVICE_PROFILES.GAL22V10;
         pinPlannerMeta.textContent = profile.meta;
+        updatePldVisualView();
       }
     });
 
@@ -1689,12 +1571,6 @@
       setTimeout(() => {
         copyEqnBtn.textContent = original;
       }, 1200);
-    });
-
-    themeBtn.addEventListener("click", () => {
-      const html = document.documentElement;
-      const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
-      html.setAttribute("data-theme", next);
     });
 
     prsPickBtn.addEventListener("click", () => prsFileInput.click());
@@ -1792,10 +1668,10 @@
         steps: [
           {
             popover: {
-              title: "Bienvenido a espresso-rs (WebAssembly)",
+              title: "Bienvenido a WarpPLD Studio (espresso-rs · Wasm)",
               description:
                 "Herramienta EDA 100% local en tu navegador para sintetizar y programar dispositivos PLD/CPLD.<br/>" +
-                "<strong>Flujo:</strong> archivo <code>.prs</code> (desde VHDL) &rarr; minimización Espresso (WASM) &rarr; asignación de pines &rarr; descarga <code>.JED</code> listo para programar.<br/>" +
+                "<strong>Flujo:</strong> archivo <code>.prs</code> (desde VHDL) &rarr; minimización Espresso (WASM) &rarr; esquemático SVG &rarr; asignación de pines &rarr; descarga <code>.JED</code>.<br/>" +
                 "Navega con los botones o con <kbd>&larr;</kbd> <kbd>&rarr;</kbd> (<kbd>Esc</kbd> para cerrar).",
               align: "center",
             },
@@ -1843,8 +1719,8 @@
             popover: {
               title: "Entrada .pla y Minimización Espresso (WASM)",
               description:
-                "Revisa o edita la tabla Berkeley <code>.pla</code> y pulsa <strong>Minimizar con Espresso (Wasm)</strong> (o <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd>). " +
-                "La minimización heurística multi-salida corre localmente en tu navegador vía WebAssembly, sin enviar datos a ningún servidor.",
+                "Revisa o edita la tabla Berkeley <code>.pla</code> con resaltado de sintaxis y pulsa <strong>Minimizar con Espresso (Wasm)</strong> (o <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd>). " +
+                "La minimización heurística multi-salida corre localmente en tu navegador vía WebAssembly.",
               side: "top",
               align: "center",
               onPrevClick: () => {
@@ -1861,9 +1737,19 @@
             popover: {
               title: "Ecuaciones Lógicas Minimizadas (SOP)",
               description:
-                "Consulta las expresiones booleanas simplificadas en suma de productos (tanto combinacionales como secuenciales <code>.d</code>) y usa <strong>Copiar ecuaciones</strong> para documentar directamente tus reportes de práctica.",
+                "Explora cada salida en tarjetas interactivas (combinacionales o secuenciales <code>.d</code>) con su conteo de términos producto (<code>PTs</code>) y copia ecuaciones individuales o completas para tus reportes.",
               side: "top",
               align: "start",
+            },
+          },
+          {
+            element: "#visual-lab-panel",
+            popover: {
+              title: "Laboratorio Visual (SVG Puro)",
+              description:
+                "Alterna entre el <strong>Esquemático de Compuertas</strong> (<code>NOT</code>, <code>AND</code>, <code>OR</code>, <code>D-FF</code> con resaltado al pasar el cursor) y los <strong>Diagramas de Bloques PLD/CPLD</strong> (<code>GAL16V8</code>, <code>GAL22V10</code>, <code>CY37032</code>) con ocupación en vivo.",
+              side: "top",
+              align: "center",
             },
           },
           {
@@ -1882,8 +1768,7 @@
             popover: {
               title: "Pin Planner Determinista",
               description:
-                "Audita o ajusta cada pin físico identificando sus badges: <code>🔒 VHDL</code> (fijo desde código), <code>⚡ CLK</code> (reloj dedicado), <code>🔗 FB</code> / <code>D-FF</code> (retroalimentación), <code>✋ Manual</code> (ajustado por el usuario) y <code>Auto</code>. " +
-                "El motor bloquea asignaciones ilegales antes de generar fusibles y puedes revertir cambios con <strong>Restaurar pines automáticos</strong>.",
+                "Audita o ajusta cada pin físico identificando sus badges: <code>🔒 VHDL</code> (fijo desde código), <code>⚡ CLK</code> (reloj dedicado), <code>🔗 FB</code> / <code>D-FF</code> (retroalimentación), <code>✋ Manual</code> (ajustado por el usuario) y <code>Auto</code>.",
               side: "top",
               align: "center",
             },
@@ -1893,7 +1778,7 @@
             popover: {
               title: "Generación y Descarga del .JED",
               description:
-                "Pulsa <strong>Descargar .JED</strong> para exportar el archivo JEDEC (JESD3-C) 100% determinista, con su matriz exacta de fusibles (<code>*L</code>) y checksum verificado (<code>*C</code>), listo para cargar en el programador de hardware.",
+                "Pulsa <strong>Descargar .JED</strong> para exportar el archivo JEDEC (JESD3-C) 100% determinista, con su matriz exacta de fusibles (<code>*L</code>) y checksum verificado (<code>*C</code>), listo para programar.",
               side: "bottom",
               align: "end",
             },
@@ -1909,6 +1794,7 @@
 
     // Carga inicial del preset seleccionado
     plaInput.value = PRESETS[presetSelect.value];
+    syncPlaHighlight(plaInput, plaInputHighlight, plaInputGutter);
 
     try {
       await init();
