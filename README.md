@@ -1,12 +1,15 @@
-# espresso-rs (v0.2.0)
+# WarpPLD Studio (`espresso-rs` · v0.3.0)
 
-Reimplementación segura en Rust puro (100% compatible con `wasm32-unknown-unknown`, sin `unsafe`) del minimizador lógico heurístico **Berkeley Espresso 2.3** junto con un pipeline completo de síntesis inversa para archivos binarios `.prs` de Cypress Warp y generación de mapas de fusibles **JEDEC (JESD3-C)** con **Bit-Perfect Match** verificado frente al fitter propietario original (`c37kfit.exe`).
+Entorno web EDA 100% local en el navegador (**WarpPLD Studio**) impulsado por una reimplementación segura en Rust puro (**`espresso-rs`**, compatible con `wasm32-unknown-unknown` y sin `unsafe`) del minimizador lógico heurístico **Berkeley Espresso 2.3**, con pipeline completo de síntesis inversa para archivos binarios `.prs` de Cypress Warp, **Laboratorio Visual en SVG puro** (esquemático de compuertas `NOT`/`AND`/`OR`/`D-FF` y diagramas de bloques `GAL16V8`/`GAL22V10`/`CY37032`) y generación de mapas de fusibles **JEDEC (JESD3-C)** con **Bit-Perfect Match** verificado frente al fitter propietario original (`c37kfit.exe`).
+
+- **Aplicación en vivo (GitHub Pages):** [https://atestaprof.github.io/cypress-rust/](https://atestaprof.github.io/cypress-rust/)
+- **Recorrido guiado interactivo (`? Guía rápida`, 100% offline):** [https://atestaprof.github.io/cypress-rust/?tour=1](https://atestaprof.github.io/cypress-rust/?tour=1)
 
 ---
 
 ## Arquitectura del Sistema
 
-El siguiente diagrama interactivo muestra la arquitectura real del código versionado en `main` (`v0.2.0`). Todo el pipeline opera de forma **100% determinista** utilizando exclusivamente estructuras ordenadas (`BTreeMap` y `BTreeSet`, cero `HashMap`/`HashSet`), garantizando asignaciones de pines y archivos `.jed` idénticos byte a byte tanto en CLI nativo como en WebAssembly:
+El siguiente diagrama interactivo muestra la arquitectura real del código versionado en `main` (`v0.3.0`, interfaz **WarpPLD Studio** sobre el motor determinista `espresso-rs`). Todo el pipeline opera de forma **100% determinista** utilizando exclusivamente estructuras ordenadas (`BTreeMap` y `BTreeSet`, cero `HashMap`/`HashSet`), garantizando asignaciones de pines y archivos `.jed` idénticos byte a byte tanto en CLI nativo como en WebAssembly:
 
 ```mermaid
 flowchart TB
@@ -15,7 +18,7 @@ flowchart TB
     PlaFile["Archivo PLA (.pla)"]:::toneIndigo
 
     subgraph UI["Interfaces de usuario"]
-        WebUI["www/index.html — SPA WebAssembly y Pin Planner en 2 líneas"]:::toneBlue
+        WebUI["www/ — WarpPLD Studio (3 temas, .pla resaltado, SVG Compuertas/PLD y Pin Planner)"]:::toneBlue
         WasmAPI["src/lib.rs — Puente wasm-bindgen y plan_pins_wasm"]:::toneBlue
         CliJed["src/bin/generate_jed.rs — CLI nativo PRS a JEDEC"]:::toneBlue
         CliPrs["src/bin/parse_prs.rs — Inspector CLI de nodos AST"]:::toneBlue
@@ -113,9 +116,9 @@ flowchart TB
     click EqnMod "https://github.com/atestaprof/cypress-rust/blob/main/src/pla_to_eqn.rs" "Conversor PLA a ecuaciones SOP (src/pla_to_eqn.rs)"
 ```
 
-| Capa arquitectónica | Módulos principales | Responsabilidad en `v0.2.0` |
+| Capa arquitectónica | Módulos principales | Responsabilidad en `v0.3.0` |
 | :--- | :--- | :--- |
-| **Interfaces de usuario** | [`www/index.html`](www/index.html), [`src/lib.rs`](src/lib.rs), [`src/bin/generate_jed.rs`](src/bin/generate_jed.rs), [`src/bin/parse_prs.rs`](src/bin/parse_prs.rs), [`build_dist.sh`](build_dist.sh), [`build_dist.ps1`](build_dist.ps1) | Ejecución local en navegador (WASM + Pin Planner interactivo sin backend), herramientas CLI nativas y empaquetado estático autocontenido en `dist/`. |
+| **Interfaces de usuario (WarpPLD Studio)** | [`www/index.html`](www/index.html), [`www/styles/`](www/styles/), [`www/js/`](www/js/), [`src/lib.rs`](src/lib.rs), [`src/bin/generate_jed.rs`](src/bin/generate_jed.rs), [`src/bin/parse_prs.rs`](src/bin/parse_prs.rs), [`build_dist.sh`](build_dist.sh), [`build_dist.ps1`](build_dist.ps1) | SPA **WarpPLD Studio** (temas `Claro`/`Lectura`/`Oscuro` persistentes, resaltado `.pla`, tarjetas SOP, **Laboratorio Visual SVG** de compuertas y bloques PLD/CPLD, Pin Planner interactivo sin backend), herramientas CLI nativas y empaquetado estático autocontenido en `dist/`. |
 | **Síntesis de circuito** | [`src/prs_parser.rs`](src/prs_parser.rs), [`src/prs_to_pla.rs`](src/prs_to_pla.rs) | Decodificación del AST binario `.prs` en `BTreeMap`, extracción de puertos, ecuaciones combinacionales/secuenciales (`.d`), señales `clocks` y restricciones `attribute pin_numbers`. |
 | **Minimización PLA** | [`src/pla.rs`](src/pla.rs), [`src/espresso.rs`](src/espresso.rs), [`src/cover.rs`](src/cover.rs), [`src/cube.rs`](src/cube.rs) | Parseo/emisión Berkeley `.pla` (`f`, `fd`, `fr`, `fdr`) y minimización heurística conjunta multi-salida sobre cubos posicionales de 64 bits. |
 | **Dispositivo y exportación** | [`src/device.rs`](src/device.rs), [`src/jedec.rs`](src/jedec.rs), [`src/pla_to_eqn.rs`](src/pla_to_eqn.rs) | Asignación determinista de pines en 3 pasos (`resolve_pin_placement`), soporte físico `GAL16V8`/`GAL22V10`/`CY37032VP44` (modo Registered `.d` + `QBAR_REG_FB` y PIM sin colisiones), mapas JESD3-C `.jed` y ecuaciones SOP. |
@@ -126,15 +129,26 @@ flowchart TB
 
 ---
 
-## Interfaz Web Interactiva y Guía Rápida (100% Offline)
+## Interfaz Web Interactiva — WarpPLD Studio (100% Offline)
 
-Puedes utilizar la herramienta directamente en tu navegador sin instalar nada, o iniciar el **recorrido guiado paso a paso** (construido con **Driver.js** vendoreado localmente, funcional incluso sin internet una vez cargado o servido desde `dist/`):
+Puedes utilizar **WarpPLD Studio** directamente en tu navegador sin instalar nada, o iniciar el **recorrido guiado paso a paso** (construido con **Driver.js** vendoreado localmente, funcional incluso sin internet una vez cargado o servido desde `dist/`):
 
 - **Aplicación en vivo:** [https://atestaprof.github.io/cypress-rust/](https://atestaprof.github.io/cypress-rust/)
 - **Iniciar con tour interactivo (`? Guía rápida`):** [https://atestaprof.github.io/cypress-rust/?tour=1](https://atestaprof.github.io/cypress-rust/?tour=1)
 - **Manual ilustrado paso a paso:** [`docs/MANUAL_USUARIO.md`](docs/MANUAL_USUARIO.md)
 
-![Demostración del flujo completo en espresso-rs: .prs → Espresso WASM → Pin Planner → .JED](docs/assets/demo_flujo_jed.gif)
+**Novedades clave en `v0.3.0`:**
+- **Temas `Claro` | `Lectura` | `Oscuro`:** selector segmentado en cabecera persistido en `localStorage` (`warppld_theme`), con contraste WCAG AAA y adaptación automática de todos los diagramas SVG y el tour de Driver.js.
+- **Editores `.pla` resaltados y Tarjetas SOP interactivas:** numeración de líneas, resaltado en vivo de directivas/cubos, tarjetas por salida con badges `COMB`/`D-FF` y conteo de términos producto (`PTs`).
+- **Laboratorio Visual (SVG puro):**
+  - *Esquemático de Compuertas Lógicas:* genera automáticamente el circuito `NOT` / `AND` / `OR` (y etapa `D-FF` para salidas `.d`) por cada salida con resaltado interactivo de rutas al pasar el cursor, zoom y exportación `.svg`.
+  - *Diagramas de Bloques PLD / CPLD:* vistas arquitectónicas interactivas de **`GAL16V8`**, **`GAL22V10`** (con barras asimétricas `8..16 PTs`) y **`CY37032VP44`** (`PIM`, `LAB1`, `LAB2`) con medidores de capacidad en vivo sincronizados con el Pin Planner.
+
+![Demostración del flujo completo en WarpPLD Studio: .prs → Espresso WASM → Laboratorio Visual SVG → Pin Planner → .JED](docs/assets/demo_flujo_jed.gif)
+
+| Esquemático de Compuertas (SVG) | Diagramas de Bloques PLD / CPLD (SVG) |
+| :---: | :---: |
+| ![Esquemático SVG de compuertas con D-FF y hover](docs/assets/07_esquematico_svg.png) | ![Diagrama de bloques GAL22V10 con medidores en vivo](docs/assets/08_bloques_pld.png) |
 
 ---
 
@@ -258,8 +272,8 @@ Los siguientes recursos son **completamente opcionales** y están pensados únic
   - Uso exclusivo de estructuras ordenadas (`BTreeMap` / `BTreeSet`, cero `HashMap`/`HashSet` en `src/`), garantizando asignaciones de pines y mapas `.jed` idénticos byte a byte.
   - [`src/pla_to_eqn.rs`](src/pla_to_eqn.rs): convierte el `.pla` minimizado en ecuaciones SOP legibles (`y = ...;`, `q.d = ...;`).
   - [`src/jedec.rs`](src/jedec.rs): genera archivos estándar JESD3-C (`\x02` STX, `NOTE`, `*QP`, `*QF`, `*F0`/`*F1`, bloques `*L`, checksum de fusibles `*C`, `\x03` ETX y checksum de transmisión de 16 bits) con precisión a nivel de silicio (intercalado real de columnas AND, fusibles `SYN`/`AC0`/`AC1`/`PTD`, modo Registered `.d` con retroalimentación `QBAR_REG_FB` y enrutador PIM sin colisiones) para **Lattice GAL16V8** (20 pines, 2194 fusibles), **Lattice GAL22V10** (24 pines, 5828 fusibles) y **Cypress CY37032VP44** (44 pines PLCC, 15034 fusibles con paridad bit-perfect en checksum contra `c37kfit.exe`).
-- **Interfaz WebAssembly y Pin Planner en 3 pasos ([`src/lib.rs`](src/lib.rs), [`www/index.html`](www/index.html)):**
-  Ejecución 100% local en el navegador con carga de `.prs`/`.pla` por drag-and-drop (y ejemplo integrado `warp_test/test.prs` compatible con `./serve.sh`, `dist/` y GitHub Pages), selector de dispositivo (`GAL16V8`, `GAL22V10`, `CY37032`), extracción completa de `attribute pin_numbers` (concatenación `&`, rangos de buses y normalización `sig(i)` $\rightarrow$ `sig[i]`), validación estricta de pines dedicados (`CLK`, `/OE`, `VCC`/`GND`, entradas puras vs. macroceldas I/O), layout en dos líneas sin truncado de buses ni PTs, badges visuales (`🔒 VHDL`, `✋ Manual`, `⚡ CLK`, `🔗 FB`, `D-FF`, `Auto`), botón *Restaurar pines automáticos* y descarga directa de `.jed`.
+- **Interfaz WebAssembly WarpPLD Studio, Laboratorio Visual SVG y Pin Planner en 3 pasos ([`src/lib.rs`](src/lib.rs), [`www/index.html`](www/index.html), [`www/styles/`](www/styles/), [`www/js/`](www/js/)):**
+  Ejecución 100% local en el navegador con 3 temas persistentes (`Claro` / `Lectura` / `Oscuro` en `localStorage`), carga de `.prs`/`.pla` por drag-and-drop (y ejemplo integrado `warp_test/test.prs`), editores `.pla` con resaltado de sintaxis y números de línea, tarjetas interactivas de ecuaciones SOP (`COMB` / `D-FF` / `PTs`), **Esquemático de Compuertas SVG** (`NOT`/`AND`/`OR`/`D-FF` con *hover* y exportación `.svg`), **Diagramas de Bloques PLD/CPLD SVG** (`GAL16V8`, `GAL22V10`, `CY37032` con medidores de ocupación en vivo), selector de dispositivo, extracción completa de `attribute pin_numbers`, validación estricta de pines dedicados (`CLK`, `/OE`, `VCC`/`GND`, entradas puras vs. macroceldas I/O), badges visuales (`🔒 VHDL`, `✋ Manual`, `⚡ CLK`, `🔗 FB`, `D-FF`, `Auto`), botón *Restaurar pines automáticos* y descarga directa de `.jed`.
 
 ---
 
@@ -306,7 +320,12 @@ El script opcional [`verify_jedec.sh`](verify_jedec.sh) compila el diseño `.vhd
 | `src/device.rs` | Perfiles físicos de silicio, roles de pines y fusibles (`GAL16V8`, `GAL22V10`, `CY37032`) |
 | `src/jedec.rs` | Planificador de pines en 3 pasos y generador JESD3-C (`JedecFile`, `pla_to_jedec`) |
 | `src/lib.rs` | API pública y endpoints `wasm-bindgen` (`plan_pins_wasm`, `prs_pin_map_wasm`, etc.) |
-| `www/index.html` | Aplicación web interactiva y Pin Planner sin backend |
+| `www/index.html` | SPA **WarpPLD Studio**, integración Wasm, tour Driver.js y Pin Planner sin backend |
+| `www/styles/tokens.css` | Tokens CSS de los 3 temas (`Oscuro`, `Claro`, `Lectura`), sintaxis `.pla`/SOP y paleta SVG |
+| `www/styles/app.css` | Layout de WarpPLD Studio, editores resaltados, tarjetas SOP, pestañas SVG y adaptación Driver.js |
+| `www/js/pla-highlighter.js` | Resaltador ligero de sintaxis Berkeley `.pla` y parser/formateador SOP en JS puro |
+| `www/js/svg-schematic.js` | Generador SVG interactivo de compuertas lógicas (`NOT`, `AND`, `OR`, `D-FF`) con *hover* y exportación `.svg` |
+| `www/js/svg-pld-blocks.js` | Generador SVG de diagramas de bloques `GAL16V8`, `GAL22V10` y `CY37032VP44` con ocupación en vivo |
 
 ---
 
@@ -448,6 +467,17 @@ sudo apt update
 ---
 
 ## Historial de Versiones (Changelog)
+
+### `v0.3.0` — WarpPLD Studio: Rediseño Visual, 3 Temas y Laboratorio Visual SVG (2026-12-30)
+> **Integridad del motor Rust/Wasm:** Este lanzamiento es 100% frontend/documentación. El motor `espresso-rs` (`src/`, `Cargo.toml` `0.2.0`, `pkg/` y `dist/pkg/`) permanece intacto, con paridad verificada **byte a byte (SHA-256)** en todos los archivos `.JED` generados.
+
+- **Nueva identidad visual `WarpPLD Studio`:** Encabezado académico con emblema vectorial, badge `espresso-rs · Wasm`, favicon SVG embebido, barra compacta de pipeline en 4 etapas y métricas enriquecidas (tiempo, reducción `%` de cubos y modo activo).
+- **Sistema de 3 temas con persistencia (`www/styles/tokens.css`):** Selector segmentado **`Claro` | `Lectura` | `Oscuro`** guardado en `localStorage` (`warppld_theme`), con contraste WCAG AAA y estilizado automático en todos los SVGs y popovers de `Driver.js`.
+- **Editores `.pla` resaltados y Tarjetas SOP interactivas (`www/js/pla-highlighter.js`):** Numeración de líneas y resaltado de sintaxis en vivo (directivas, comentarios y cubos de entrada/salida) + tarjetas por salida con badges `COMB`/`D-FF`, conteo de `PTs`, copia por ecuación y alternancia a texto plano.
+- **Laboratorio Visual en SVG puro (`www/js/svg-schematic.js` y `www/js/svg-pld-blocks.js`):**
+  - *Esquemático de Compuertas Lógicas:* renderizado automático de `NOT`, `AND`, `OR`, etapa `D-FF` (para salidas `.d`) y constantes `0`/`1`, con resaltado interactivo de rutas al pasar el cursor, zoom y descarga `.svg` tematizada.
+  - *Diagramas de Bloques PLD / CPLD:* vistas didácticas para **`GAL16V8`**, **`GAL22V10`** (con barras asimétricas reales de `8..16 PTs` y lazo `Q̄`) y **`CY37032VP44`** (`PIM`, `LAB1` `MC1–MC16`, `LAB2` `MC17–MC32`), medidores de capacidad en vivo y sincronización instantánea con ediciones manuales del Pin Planner.
+- **Correcciones de pulido y documentación multimedia:** Fix de *overflow* en chips largos de `Inspección AST (.prs)`, tour guiado de 9 pasos incluyendo el Laboratorio Visual SVG, soporte `--theme dark|light|reading` en [`scripts/record_manual.py`](scripts/record_manual.py) y regeneración completa de capturas y `demo_flujo_jed.gif`.
 
 ### `v0.2.0` — Síntesis Determinista, Pin Planner en 3 Pasos y Precisión de Silicio (2026-12-25)
 - **Motor 100% determinista:** Eliminación total de `HashMap`/`HashSet` en `src/` (migración completa a `BTreeMap`/`BTreeSet`), garantizando salidas `.jed` y asignaciones de pines idénticas byte a byte en todas las plataformas.

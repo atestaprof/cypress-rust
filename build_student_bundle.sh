@@ -171,7 +171,7 @@ chmod +x "${OUT_DIR}/vhd2prs.sh"
 cat > "${OUT_DIR}/LEEME_ESTUDIANTES.txt" <<'TXT'
 ====================================================================
   vhd2prs Portable - Compilador VHDL -> .PRS para GAL / CY37032
-  Compatible con espresso-rs v0.2.0 (WebAssembly + Pin Planner)
+  Compatible con WarpPLD Studio (espresso-rs v0.3.0 · WebAssembly + SVG + Pin Planner)
 ====================================================================
 
 Este paquete portátil permite convertir tus archivos VHDL (.vhd) al
@@ -186,7 +186,7 @@ FLUJO DE TRABAJO EN 3 PASOS:
      use work.cypress.all;
 
    Opcionalmente fija pines físicos usando `attribute pin_numbers` (en
-   v0.2.0 se soportan señales simples, rangos de buses `std_logic_vector`
+   WarpPLD Studio / espresso-rs v0.3.0 se soportan señales simples, rangos de buses `std_logic_vector`
    y concatenación de cadenas con `&`). Revisa las plantillas incluidas:
      - `ejemplo_compuerta.vhd` (combinacional con `attribute pin_numbers`)
      - `ejemplo_contador.vhd`  (secuencial registrado con `rising_edge`)
@@ -200,7 +200,7 @@ FLUJO DE TRABAJO EN 3 PASOS:
 
    Esto generará `<tu_diseno>.prs` en la misma carpeta de tu `.vhd`.
 
-3. Sintetiza, asigna pines y descarga tu JEDEC en la web (v0.2.0):
+3. Sintetiza, visualiza compuertas/PLD, asigna pines y descarga tu JEDEC en la web (v0.3.0):
    - Aplicación web:
      https://atestaprof.github.io/cypress-rust/
    - Guía interactiva paso a paso (o botón `? Guía rápida`, 100% offline):

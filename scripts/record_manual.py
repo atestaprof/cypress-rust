@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
 """
-Generador reproducible del Manual Multimedia de Usuario para espresso-rs (v0.2.0).
+Generador reproducible del Manual Multimedia de Usuario para WarpPLD Studio (espresso-rs · v0.3.0).
 
 Levanta un servidor HTTP estático aislado sobre `dist/` (100% offline), ejecuta el
 flujo completo con `warp_test/counter.prs` en Chromium headless (Playwright),
-captura 6 pantallas en `docs/assets/`, valida la descarga real del archivo `.jed`
-(`*L` y `*C`), y exporta:
+captura 8 pantallas en `docs/assets/` (incluyendo el Laboratorio Visual SVG:
+Esquemático de Compuertas y Bloques PLD/CPLD), valida la descarga real del
+archivo `.jed` (`*L` y `*C`), y exporta:
   - `docs/assets/demo_flujo_jed.gif` (960px, 10 fps, palettegen/paletteuse < 3.5 MB)
   - `tmp_media/demo_flujo_jed.mp4`   (copia MP4 H.264 no rastreada en Git)
 
 Uso:
   python3 scripts/record_manual.py
   python3 scripts/record_manual.py --theme light
+  python3 scripts/record_manual.py --theme reading
 """
 
 from __future__ import annotations
@@ -128,16 +130,18 @@ def convert_webm_with_ffmpeg(
 ) -> None:
     """Convierte `.webm` a `.gif` optimizado (< 3.5 MB) y copia `.mp4` H.264."""
     attempts = [
-        (10, 960, 96, "none"),
-        (10, 960, 64, "none"),
-        (8, 960, 48, "none"),
-        (7, 840, 32, "none"),
+        (10, 960, 96, "none", "full"),
+        (10, 960, 64, "none", "full"),
+        (8, 960, 48, "none", "diff"),
+        (7, 840, 36, "none", "diff"),
+        (6, 800, 32, "none", "diff"),
+        (5, 760, 28, "none", "diff"),
     ]
-    for fps, width, max_colors, dither_mode in attempts:
+    for fps, width, max_colors, dither_mode, stats_mode in attempts:
         vf = (
             f"fps={fps},scale={width}:-1:flags=lanczos,"
             f"split[s0][s1];"
-            f"[s0]palettegen=max_colors={max_colors}:stats_mode=full[p];"
+            f"[s0]palettegen=max_colors={max_colors}:stats_mode={stats_mode}[p];"
             f"[s1][p]paletteuse=dither={dither_mode}:diff_mode=rectangle"
         )
         subprocess.run(
@@ -266,12 +270,12 @@ def record_manual(theme: str) -> None:
             timeout=15000,
         )
 
-        # Seleccionar tema solicitado (dark por omisión)
+        # Seleccionar tema solicitado (dark por omisión: dark | light | reading)
         current_theme = page.evaluate(
             "document.documentElement.getAttribute('data-theme') || 'dark'"
         )
         if current_theme != theme:
-            page.click("#theme-btn")
+            page.click(f'[data-theme-choice="{theme}"]')
             page.wait_for_timeout(350)
 
         hold_pause(page, 900, fallback_frames)
@@ -297,27 +301,67 @@ def record_manual(theme: str) -> None:
         # ------------------------------------------------------------------
         # 2. Minimización PLA (Entrada .pla, Salida Minimizada .pla y botón)
         # ------------------------------------------------------------------
-        smooth_scroll_to(
-            page, ".toolbar", offset=-12, pause_ms=950, fallback_frames=fallback_frames
-        )
         page.click("#run-btn")
-        hold_pause(page, 1100, fallback_frames)
+        smooth_scroll_to(
+            page, "#pla-editors-section", offset=-86, pause_ms=900, fallback_frames=fallback_frames
+        )
+        hold_pause(page, 950, fallback_frames)
         page.screenshot(path=str(assets_dir / "02_minimizacion_pla.png"))
         print("  ✔ 02_minimizacion_pla.png")
 
         # ------------------------------------------------------------------
-        # 3. Ecuaciones Lógicas Minimizadas (SOP)
+        # 3. Ecuaciones Lógicas Minimizadas (SOP — Tarjetas interactivas)
         # ------------------------------------------------------------------
         smooth_scroll_to(
             page,
             "#eqn-panel",
-            offset=-140,
+            offset=-72,
             pause_ms=950,
             fallback_frames=fallback_frames,
         )
-        hold_pause(page, 1100, fallback_frames)
+        hold_pause(page, 1000, fallback_frames)
         page.screenshot(path=str(assets_dir / "03_ecuaciones_sop.png"))
         print("  ✔ 03_ecuaciones_sop.png")
+
+        # ------------------------------------------------------------------
+        # 3b. Laboratorio Visual (SVG) — Esquemático de Compuertas + Hover
+        # ------------------------------------------------------------------
+        smooth_scroll_to(
+            page,
+            "#visual-lab-panel",
+            offset=-72,
+            pause_ms=950,
+            fallback_frames=fallback_frames,
+        )
+        page.wait_for_selector("#schematic-viewport svg.schematic-svg", timeout=10000)
+        first_and = page.locator("#schematic-viewport svg .gate-group[data-term-idx='0']").first
+        first_and.hover()
+        hold_pause(page, 1100, fallback_frames)
+        page.screenshot(path=str(assets_dir / "07_esquematico_svg.png"))
+        print("  ✔ 07_esquematico_svg.png")
+
+        # ------------------------------------------------------------------
+        # 3c. Laboratorio Visual (SVG) — Bloques PLD/CPLD (GAL22V10 + preview CY37032)
+        # ------------------------------------------------------------------
+        page.click("#tab-pld-btn")
+        page.wait_for_selector("#pld-viewport svg.pld-svg", timeout=10000)
+        page.click('[data-pld-device="GAL22V10"]')
+        smooth_scroll_to(
+            page,
+            "#pld-capacity-grid",
+            offset=-72,
+            pause_ms=700,
+            fallback_frames=fallback_frames,
+        )
+        hold_pause(page, 1000, fallback_frames)
+        page.screenshot(path=str(assets_dir / "08_bloques_pld.png"))
+        print("  ✔ 08_bloques_pld.png")
+
+        # Mostrar brevemente CY37032 en el video y volver a GAL22V10
+        page.click('[data-pld-device="CY37032"]')
+        hold_pause(page, 850, fallback_frames)
+        page.click('[data-pld-device="GAL22V10"]')
+        hold_pause(page, 450, fallback_frames)
 
         # ------------------------------------------------------------------
         # 4. Pin Planner automático en Lattice GAL22V10 (Modo: Registered)
@@ -337,11 +381,11 @@ def record_manual(theme: str) -> None:
         smooth_scroll_to(
             page,
             "#pin-planner-panel",
-            offset=-16,
+            offset=-72,
             pause_ms=1000,
             fallback_frames=fallback_frames,
         )
-        hold_pause(page, 1250, fallback_frames)
+        hold_pause(page, 1150, fallback_frames)
         page.screenshot(path=str(assets_dir / "04_pin_planner_auto.png"))
         print("  ✔ 04_pin_planner_auto.png")
 
@@ -369,7 +413,7 @@ def record_manual(theme: str) -> None:
         smooth_scroll_to(
             page,
             "#pla-editors-section",
-            offset=-16,
+            offset=-76,
             pause_ms=1000,
             fallback_frames=fallback_frames,
         )
@@ -407,10 +451,11 @@ def record_manual(theme: str) -> None:
         video_obj = page.video
         page.close()
         context.close()
-        browser.close()
-
         if video_obj is not None:
-            recorded_webm = Path(video_obj.path())
+            target_webm = raw_video_dir / "recording.webm"
+            video_obj.save_as(str(target_webm))
+            recorded_webm = target_webm
+        browser.close()
 
     # ----------------------------------------------------------------------
     # Optimización de medios (GIF < 3.5 MB en docs/assets/ + MP4 en tmp_media/)
@@ -441,19 +486,19 @@ def record_manual(theme: str) -> None:
         f"[4/4] Completado exitosamente:\n"
         f"  - GIF optimizado : {gif_out} ({gif_size_mb:.2f} MB)\n"
         + (f"  - Copia MP4      : {mp4_out}\n" if mp4_out.is_file() else "")
-        + f"  - Capturas PNG   : 6 archivos en {assets_dir}"
+        + f"  - Capturas PNG   : 8 archivos en {assets_dir}"
     )
 
 
 def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Graba capturas PNG y GIF/MP4 del flujo completo de espresso-rs."
+        description="Graba capturas PNG y GIF/MP4 del flujo completo de WarpPLD Studio (espresso-rs)."
     )
     parser.add_argument(
         "--theme",
-        choices=("dark", "light"),
+        choices=("dark", "light", "reading"),
         default="dark",
-        help="Tema visual de la interfaz durante la grabación (por defecto: dark).",
+        help="Tema visual de la interfaz durante la grabación (dark, light o reading; por defecto: dark).",
     )
     return parser.parse_args(argv)
 

@@ -1,22 +1,25 @@
-# Manual de Usuario — `espresso-rs` (`v0.2.0`)
+# Manual de Usuario — WarpPLD Studio (`espresso-rs` · `v0.3.0`)
 
-Guía práctica paso a paso para sintetizar diseños digitales combinacionales y secuenciales (`.prs` o `.pla`), minimizar su lógica booleana con **Berkeley Espresso 2.3 en WebAssembly**, planificar sus pines físicos (`GAL16V8`, `GAL22V10` o `CY37032VP44`) y descargar el mapa de fusibles **JEDEC (`.jed`)** listo para programar en hardware.
+Guía práctica paso a paso para sintetizar diseños digitales combinacionales y secuenciales (`.prs` o `.pla`) en **WarpPLD Studio**, minimizar su lógica booleana con **Berkeley Espresso 2.3 en WebAssembly**, inspeccionar sus compuertas y arquitectura PLD en el **Laboratorio Visual (SVG)**, planificar sus pines físicos (`GAL16V8`, `GAL22V10` o `CY37032VP44`) y descargar el mapa de fusibles **JEDEC (`.jed`)** listo para programar en hardware.
 
 - **Aplicación web (100% local en navegador, cero servidor):** [https://atestaprof.github.io/cypress-rust/](https://atestaprof.github.io/cypress-rust/)
 - **Recorrido guiado interactivo (`? Guía rápida`, 100% offline):** [https://atestaprof.github.io/cypress-rust/?tour=1](https://atestaprof.github.io/cypress-rust/?tour=1)
 - **Conversión previa de VHDL (`.vhd`) a `.prs`:** consulta las secciones [Paquete Portátil para Estudiantes (`vhd2prs`)](../README.md#paquete-portátil-para-estudiantes-vhd2prs) y [Guía en Debian (Trixie / Forky con Flatpak WoW64)](../README.md#guía-de-instalación-y-conversión-vhdl-vhd2prs-en-debian-trixie--forky) en el `README.md` principal.
 
-![Flujo completo en espresso-rs: de archivo .prs a descarga .JED](./assets/demo_flujo_jed.gif)
+![Flujo completo en WarpPLD Studio: de archivo .prs a Laboratorio Visual SVG y descarga .JED](./assets/demo_flujo_jed.gif)
 
 ---
 
-## Recorrido Interactivo Integrado (`? Guía rápida`)
+## Temas Visuales y Recorrido Interactivo (`? Guía rápida`)
 
-En cualquier momento puedes pulsar el botón **`? Guía rápida`** ubicado en la esquina superior derecha de la aplicación (junto a **`Cambiar tema`**) o abrir directamente el enlace con parámetro **`?tour=1`**:
+En la cabecera de **WarpPLD Studio** dispones de dos controles clave:
+
+- **Selector de tema (`Claro` | `Lectura` | `Oscuro`):** alterna al instante entre modo **Oscuro** (ideal para laboratorio/IDE), **Lectura** (papel sepia cálido para estudio prolongado) y **Claro** (alto contraste para proyector). Tu preferencia se guarda automáticamente en `localStorage` (`warppld_theme`) y adapta tanto la interfaz como los diagramas SVG y la guía interactiva.
+- **Botón `? Guía rápida` (`?tour=1`):** abre el recorrido guiado de 9 pasos en cualquier momento o directamente desde:
 
 > **[https://atestaprof.github.io/cypress-rust/?tour=1](https://atestaprof.github.io/cypress-rust/?tour=1)**
 
-El recorrido utiliza **Driver.js** vendoreado localmente (`./vendor/`), por lo que funciona **100% sin conexión a internet** en laboratorios, soporta navegación con teclado (`←`, `→`, `Esc`), se adapta a tema oscuro y claro, y respeta cualquier circuito `.prs` o `.pla` que ya hayas cargado sin sobrescribir tu sesión.
+El recorrido utiliza **Driver.js** vendoreado localmente (`./vendor/`), por lo que funciona **100% sin conexión a internet** en laboratorios, soporta navegación con teclado (`←`, `→`, `Esc`) y respeta cualquier circuito `.prs` o `.pla` que ya hayas cargado sin sobrescribir tu sesión.
 
 ---
 
@@ -37,27 +40,42 @@ El recorrido utiliza **Driver.js** vendoreado localmente (`./vendor/`), por lo q
 
 ### Paso 2. Minimización Lógica Multi-Salida con Espresso (WASM)
 
-Al cargar el archivo `.prs`, la aplicación genera automáticamente su representación **Berkeley `.pla`** en el panel izquierdo (**`Entrada (.pla)`**) y ejecuta la minimización heurística conjunta en milisegundos dentro de tu navegador:
+Al cargar el archivo `.prs`, **WarpPLD Studio** genera automáticamente su representación **Berkeley `.pla`** en el editor izquierdo (**`Entrada (.pla)`**) con **numeración de líneas y resaltado de sintaxis en tiempo real** (comentarios, directivas `.i`/`.o`/`.ilb`/`.ob`/`.p`/`.e` y cubos de entrada/salida), y ejecuta la minimización heurística conjunta en milisegundos dentro de tu navegador:
 
 - Puedes editar manualmente cualquier cubo o directiva en **`Entrada (.pla)`** y volver a minimizar pulsando **`Minimizar con Espresso (Wasm)`** (o el atajo `Ctrl`+`Enter` / `⌘`+`Enter`).
-- La barra superior reporta el tiempo exacto de cómputo en milisegundos y la reducción de filas (`Filas: antes → después`).
+- La barra superior reporta el tiempo exacto de cómputo en milisegundos, la reducción de filas (`Filas: antes → después`), el porcentaje de reducción de cubos y el modo del chip activo.
 
-![Paso 2 — Entrada y Salida Minimizada en formato Berkeley PLA](./assets/02_minimizacion_pla.png)
-
----
-
-### Paso 3. Ecuaciones Lógicas Minimizadas (SOP)
-
-Debajo de los editores `.pla`, el panel **Ecuaciones Lógicas Minimizadas (SOP)** traduce la cobertura minimizada a expresiones booleanas legibles en suma de productos:
-
-- Las salidas combinacionales se expresan como `y = ...;` y las entradas a flip-flops tipo D como `<señal>.d = ...;`.
-- Pulsa **`Copiar ecuaciones`** para pegarlas directamente en tu reporte de laboratorio o memoria técnica.
-
-![Paso 3 — Ecuaciones Lógicas Minimizadas SOP](./assets/03_ecuaciones_sop.png)
+![Paso 2 — Entrada y Salida Minimizada en formato Berkeley PLA con resaltado de sintaxis](./assets/02_minimizacion_pla.png)
 
 ---
 
-### Paso 4. Selección de Dispositivo y Pin Planner Determinista
+### Paso 3. Ecuaciones Lógicas Minimizadas (SOP) en Tarjetas Interactivas
+
+Debajo de los editores `.pla`, el panel **Ecuaciones Lógicas Minimizadas (SOP)** traduce la cobertura minimizada a tarjetas interactivas por salida:
+
+- Cada tarjeta identifica si la salida es combinacional (**`COMB`**) o registrada (**`D-FF (.d)`**), indica cuántos términos producto (**`PTs`**) consume y resalta operadores (`!`, `&`, `|`).
+- Haz clic sobre cualquier tarjeta o pulsa **`Ver compuertas`** para abrir inmediatamente esa ecuación en el **Esquemático de Compuertas SVG**.
+- Usa **`Copiar`** por ecuación individual, **`Copiar ecuaciones`** para copiar todas o **`Ver texto plano`** para mostrar la salida clásica en texto plano.
+
+![Paso 3 — Tarjetas interactivas de Ecuaciones Lógicas Minimizadas SOP](./assets/03_ecuaciones_sop.png)
+
+---
+
+### Paso 4. Laboratorio Visual (SVG): Esquemático de Compuertas y Bloques PLD/CPLD
+
+Inmediatamente debajo de las ecuaciones SOP, el **Laboratorio Visual (SVG)** ofrece dos vistas didácticas 100% locales con zoom (`−` / `100%` / `+`) y botón **`Descargar SVG`**:
+
+1. **Pestaña `Esquemático de Compuertas`:** genera automáticamente el diagrama lógico (`NOT`, `AND`, `OR` y etapa `D-FF` con `CLK` para salidas `.d`) de la salida seleccionada. Al pasar el cursor sobre cualquier compuerta `AND` o riel de entrada se resalta toda la ruta eléctrica activa y se muestra el término producto exacto en la barra inferior.
+
+![Paso 4a — Laboratorio Visual SVG: Esquemático de Compuertas con D-FF y resaltado hover](./assets/07_esquematico_svg.png)
+
+2. **Pestaña `Bloques PLD / CPLD`:** muestra la arquitectura interna de **`GAL16V8`**, **`GAL22V10`** (con su capacidad asimétrica real de `8` a `16 PTs` por OLMC) y **`CY37032VP44`** (`PIM`, `LAB1` y `LAB2`), superponiendo medidores de capacidad en vivo (entradas, macroceldas, términos producto y reloj global) sincronizados con cualquier ajuste del Pin Planner.
+
+![Paso 4b — Laboratorio Visual SVG: Diagrama de Bloques GAL22V10 con ocupación en vivo](./assets/08_bloques_pld.png)
+
+---
+
+### Paso 5. Selección de Dispositivo y Pin Planner Determinista
 
 En el panel **Pin Planner / Mapeo Físico**, elige tu dispositivo objetivo en el selector desplegable (**`Lattice GAL16V8 (20 pines)`**, **`Lattice GAL22V10 (24 pines)`** o **`Cypress CY37032 (44 pines)`**):
 
@@ -78,19 +96,19 @@ En el panel **Pin Planner / Mapeo Físico**, elige tu dispositivo objetivo en el
 
 ---
 
-### Paso 5. Ajuste Manual de Pines y Validación de Restricciones
+### Paso 6. Ajuste Manual de Pines y Validación de Restricciones
 
 Si necesitas reacomodar el cableado físico en tu protoboard o PCB:
 
 1. Abre el selector de cualquier señal (por ejemplo, cambiando la entrada `en` de `Pin 2 (IN1)` a `Pin 3 (IN2)`).
-2. La tarjeta se marca con borde azul y el badge **`✋ Manual`**, revalidando al instante que no existan colisiones, excesos de términos producto ni violaciones de pines dedicados (`VCC`, `GND`, entradas puras vs. macroceldas I/O).
+2. La tarjeta se marca con borde azul y el badge **`✋ Manual`**, actualizando al instante el diagrama de bloques PLD/CPLD y revalidando que no existan colisiones, excesos de términos producto ni violaciones de pines dedicados (`VCC`, `GND`, entradas puras vs. macroceldas I/O).
 3. Para descartar todos los cambios manuales y volver al mapeo original del diseño, pulsa **`Restaurar pines automáticos`**.
 
-![Paso 5 — Reasignación manual del pin de entrada en con badge Manual](./assets/05_pin_planner_manual.png)
+![Paso 6 — Reasignación manual del pin de entrada en con badge Manual](./assets/05_pin_planner_manual.png)
 
 ---
 
-### Paso 6. Generación y Descarga del Mapa de Fusibles (`.JED`)
+### Paso 7. Generación y Descarga del Mapa de Fusibles (`.JED`)
 
 Una vez validado el mapeo de pines sin advertencias:
 
@@ -114,7 +132,8 @@ uv venv .venv_media
 uv pip install --python .venv_media/bin/python playwright pillow imageio-ffmpeg
 .venv_media/bin/playwright install ffmpeg
 
-# 3. Regenerar las 6 capturas PNG, docs/assets/demo_flujo_jed.gif y tmp_media/demo_flujo_jed.mp4
-.venv_media/bin/python scripts/record_manual.py            # Tema oscuro (por defecto)
-.venv_media/bin/python scripts/record_manual.py --theme light  # Tema claro
+# 3. Regenerar las 8 capturas PNG, docs/assets/demo_flujo_jed.gif y tmp_media/demo_flujo_jed.mp4
+.venv_media/bin/python scripts/record_manual.py                  # Tema oscuro (por defecto)
+.venv_media/bin/python scripts/record_manual.py --theme light    # Tema claro
+.venv_media/bin/python scripts/record_manual.py --theme reading  # Tema lectura (sepia)
 ```

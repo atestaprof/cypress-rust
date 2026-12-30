@@ -1,6 +1,6 @@
-# Arquitectura del Sistema — `espresso-rs` (`v0.2.0`)
+# Arquitectura del Sistema — WarpPLD Studio (`espresso-rs` · `v0.3.0`)
 
-Documento técnico de referencia para la arquitectura interna de **`espresso-rs` (`v0.2.0`)**. Describe exclusivamente los módulos, binarios CLI, interfaz WebAssembly, fixtures y scripts de empaquetado versionados en la rama `main` del repositorio.
+Documento técnico de referencia para la arquitectura interna de **WarpPLD Studio** sobre el motor determinista **`espresso-rs`** (`v0.3.0`). Describe exclusivamente los módulos, binarios CLI, interfaz WebAssembly (incluyendo el Laboratorio Visual SVG puro), fixtures y scripts de empaquetado versionados en la rama `main` del repositorio.
 
 - **Mapa interactivo de referencia:** [https://gitdiagram.com/atestaprof/cypress-rust](https://gitdiagram.com/atestaprof/cypress-rust)
 
@@ -15,7 +15,7 @@ flowchart TB
     PlaFile["Archivo PLA (.pla)"]:::toneIndigo
 
     subgraph UI["Interfaces de usuario"]
-        WebUI["www/index.html — SPA WebAssembly y Pin Planner en 2 líneas"]:::toneBlue
+        WebUI["www/ — WarpPLD Studio (3 temas, .pla resaltado, SVG Compuertas/PLD y Pin Planner)"]:::toneBlue
         WasmAPI["src/lib.rs — Puente wasm-bindgen y plan_pins_wasm"]:::toneBlue
         CliJed["src/bin/generate_jed.rs — CLI nativo PRS a JEDEC"]:::toneBlue
         CliPrs["src/bin/parse_prs.rs — Inspector CLI de nodos AST"]:::toneBlue
@@ -174,11 +174,15 @@ El despliegue web no requiere servidor de aplicaciones ni compilación en tiempo
 - **Scripts multiplataforma ([`build_dist.sh`](../build_dist.sh) y [`build_dist.ps1`](../build_dist.ps1)):**
   1. Compilan el crate hacia `wasm32-unknown-unknown` en perfil `--release` (`opt-level = "s"`, `lto = true`) mediante `wasm-pack build --target web --release -- --features wasm`.
   2. Construyen un directorio limpio `dist/` (eliminando cualquier `.DS_Store`) y reescriben la ruta del módulo ES (`../pkg/espresso_rs.js` $\rightarrow$ `./pkg/espresso_rs.js`) en `dist/index.html`.
-  3. El árbol estático publicado en la rama **`gh-pages`** consta exactamente de **7 archivos** 100% autocontenidos y funcionales offline:
+  3. El árbol estático publicado en la rama **`gh-pages`** consta exactamente de **12 archivos** 100% autocontenidos y funcionales offline:
      - `.nojekyll` (desactiva procesamiento Jekyll en GitHub Pages)
-     - `index.html` (interfaz SPA, Pin Planner y tour guiado `?tour=1`)
+     - `index.html` (interfaz SPA **WarpPLD Studio**, 3 temas, Pin Planner y tour guiado `?tour=1`)
+     - `styles/tokens.css` y `styles/app.css` (paletas `Oscuro`/`Claro`/`Lectura`, sintaxis `.pla`/SOP y estilos SVG)
+     - `js/pla-highlighter.js` (resaltador `.pla` y parser/formateador SOP)
+     - `js/svg-schematic.js` (esquemático de compuertas `NOT`/`AND`/`OR`/`D-FF` interactivo en SVG)
+     - `js/svg-pld-blocks.js` (diagramas de bloques `GAL16V8`/`GAL22V10`/`CY37032` con ocupación en vivo)
      - `pkg/espresso_rs.js` (puente JS generado por `wasm-bindgen`)
-     - `pkg/espresso_rs_bg.wasm` (motor Rust compilado a WebAssembly)
+     - `pkg/espresso_rs_bg.wasm` (motor Rust compilado a WebAssembly, sin cambios respecto a `v0.2.0`)
      - `vendor/driver.css` (hoja de estilos local de Driver.js `v1.3.1`)
      - `vendor/driver.js.iife.js` (motor local del recorrido interactivo `? Guía rápida`)
      - `warp_test/test.prs` (fixture binario de demostración inmediata)
